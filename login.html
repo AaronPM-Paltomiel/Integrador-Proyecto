@@ -212,7 +212,7 @@
             <h1>D'MONSTER</h1>
             <p>Identidad es Sabor</p>
             <span class="badge-admin">
-                &#9679; PANEL ADMINISTRATIVO
+                &#9679; ACCESO DE PERSONAL
             </span>
         </div>
 
@@ -248,6 +248,40 @@
                 Ingresar al Panel
             </button>
 
+        </form>
+
+        <!-- Formulario para activación de cuenta invitada -->
+        <form id="form-activar-cuenta" style="display: none;" novalidate>
+            <div style="background: #e8f4fd; border: 1px solid #b6d4fe; color: #084298; padding: 12px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 20px; line-height: 1.4;">
+                👋 <strong>¡Bienvenido al equipo de D'Monster!</strong><br>
+                Establece tu contraseña para activar tu cuenta de trabajador.
+            </div>
+
+            <div class="campo">
+                <label for="nueva-password">Nueva contraseña</label>
+                <input
+                    type="password"
+                    id="nueva-password"
+                    placeholder="Mínimo 6 caracteres"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <div class="campo">
+                <label for="confirmar-password">Confirmar contraseña</label>
+                <input
+                    type="password"
+                    id="confirmar-password"
+                    placeholder="Repite la contraseña"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" id="btn-activar" class="btn-login">
+                Guardar Contraseña y Activar Cuenta
+            </button>
         </form>
 
         <hr class="divider">
@@ -302,10 +336,89 @@
                 return;
             }
 
-            try {
-                const sesionActiva = await window.dm.auth.verificarAdmin();
+            // 0. Detectar si el usuario llega mediante un enlace de invitación
+            const hashActual = window.location.hash || '';
+            const queryActual = window.location.search || '';
+            const esInvitacion = hashActual.includes('type=invite') || queryActual.includes('type=invite');
 
-                if (sesionActiva) {
+            if (esInvitacion) {
+                const formLogin = document.getElementById('form-login');
+                const formActivar = document.getElementById('form-activar-cuenta');
+                const btnActivar = document.getElementById('btn-activar');
+                const inputPass1 = document.getElementById('nueva-password');
+                const inputPass2 = document.getElementById('confirmar-password');
+
+                if (formLogin && formActivar) {
+                    formLogin.style.display = 'none';
+                    formActivar.style.display = 'block';
+                }
+
+                formActivar.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+                    ocultarError();
+
+                    const p1 = inputPass1.value;
+                    const p2 = inputPass2.value;
+
+                    if (!p1 || p1.length < 6) {
+                        mostrarError('La contraseña debe tener al menos 6 caracteres.');
+                        inputPass1.focus();
+                        return;
+                    }
+
+                    if (p1 !== p2) {
+                        mostrarError('Las contraseñas no coinciden. Verifícalas e inténtalo de nuevo.');
+                        inputPass2.focus();
+                        return;
+                    }
+
+                    btnActivar.disabled = true;
+                    btnActivar.innerHTML = '<span class="loading-spinner"></span>Guardando contraseña...';
+
+                    try {
+                        const { data, error } = await window.dm.supabase.auth.updateUser({
+                            password: p1
+                        });
+
+                        if (error) {
+                            mostrarError('No se pudo establecer la contraseña: ' + error.message);
+                            btnActivar.disabled = false;
+                            btnActivar.textContent = 'Guardar Contraseña y Activar Cuenta';
+                            return;
+                        }
+
+                        // Limpiar hash de la URL para no volver a entrar en modo invitación
+                        if (window.history.replaceState) {
+                            window.history.replaceState(null, '', window.location.pathname);
+                        }
+
+                        // Comprobar rol laboral y redirigir
+                        const esPersonal = await window.dm.auth.verificarPersonal();
+                        if (esPersonal) {
+                            const destino = window.dm.auth.obtenerDestinoSeguro();
+                            window.location.href = destino;
+                        } else {
+                            mostrarError('Contraseña establecida, pero tu perfil laboral no está activo. Contacta al administrador.');
+                            formActivar.style.display = 'none';
+                            formLogin.style.display = 'block';
+                        }
+
+                    } catch (err) {
+                        console.error('Error al activar cuenta de trabajador:', err);
+                        mostrarError('Ocurrió un problema de conexión al activar la cuenta.');
+                        btnActivar.disabled = false;
+                        btnActivar.textContent = 'Guardar Contraseña y Activar Cuenta';
+                    }
+                });
+
+                return; // Evita la redirección inmediata para que el usuario pueda establecer su contraseña
+            }
+
+            try {
+                // Verificar si ya hay una sesion de personal activa
+                const yaEsPersonal = await window.dm.auth.verificarPersonal();
+
+                if (yaEsPersonal) {
                     const destino = window.dm.auth.obtenerDestinoSeguro();
                     window.location.href = destino;
                     return;
@@ -330,7 +443,7 @@
                 setLoading(true);
 
                 try {
-                    // 1. Autenticar credenciales en Supabase
+                    // 1. Autenticar credenciales en Supabase Auth
                     const resultado = await window.dm.auth.login(email, password);
 
                     if (resultado.error) {
@@ -340,24 +453,20 @@
                         return;
                     }
 
-                    // 2. Comprobar rol administrador
-                    const esAdmin = await window.dm.auth.verificarAdmin();
+                    // 2. Comprobar que el usuario tiene un rol laboral activo
+                    const esPersonal = await window.dm.auth.verificarPersonal();
 
-                    if (!esAdmin) {
-                        const { error } = await window.dm.supabase.auth.signOut({
-                            scope: 'local'
-                        });
-
-                        if (error) {
-                            console.error('Error al cerrar sesion:', error);
-                        }
-
+                    if (!esPersonal) {
+                        // Cerrar sesion: el usuario existe en Auth
+                        // pero no tiene perfil laboral asignado
+                        await window.dm.supabase.auth.signOut({ scope: 'local' });
+                        window.dm.auth.limpiarCachePerfil();
                         passwordInput.value = '';
-                        mostrarError('No tienes permisos de administrador.');
+                        mostrarError('Tu cuenta no tiene acceso al panel. Contacta al administrador.');
                         return;
                     }
 
-                    // 3. Acceso autorizado
+                    // 3. Acceso autorizado — redirigir según destino guardado
                     const destino = window.dm.auth.obtenerDestinoSeguro();
                     window.location.href = destino;
 

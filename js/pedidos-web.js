@@ -72,9 +72,13 @@ window.dm.pedidosWeb = (function () {
         label.htmlFor = check.id;
 
         const img = crearElemento('img');
-        img.src = producto.imagen || '';
+        img.src = producto.imagen || 'logo.png';
         img.alt = producto.nombre;
         img.loading = 'lazy';
+        img.onerror = function () {
+            this.onerror = null;
+            this.src = 'logo.png';
+        };
 
         const info = crearElemento('div', 'info');
 
@@ -82,7 +86,17 @@ window.dm.pedidosWeb = (function () {
             crearElemento('strong', '', producto.nombre)
         );
 
-        if (!producto.tiene_variantes) {
+        if (!producto.disponible) {
+            check.disabled = true;
+            wrapper.style.opacity = '0.6';
+            wrapper.style.cursor = 'not-allowed';
+            label.style.cursor = 'not-allowed';
+
+            const badgeAgotado = crearElemento('span', '', ' (AGOTADO)');
+            badgeAgotado.style.color = '#dc3545';
+            badgeAgotado.style.fontWeight = 'bold';
+            info.appendChild(badgeAgotado);
+        } else if (!producto.tiene_variantes) {
             info.appendChild(
                 crearElemento(
                     'span',
@@ -204,16 +218,35 @@ window.dm.pedidosWeb = (function () {
         });
 
         carta.forEach(function (producto) {
-            const slug = producto.categorias?.slug;
-            const id = grillas[slug];
+            const categoria = producto.categorias;
+            if (!categoria) return;
+            const slug = categoria.slug;
+            let id = grillas[slug];
 
-            if (!id) return;
+            if (!id) {
+                id = 'pedidos-' + slug;
+                grillas[slug] = id;
+
+                const contenedor = document.querySelector('.caja-scroll-menu');
+                if (contenedor) {
+                    const numCats = Object.keys(grillas).length;
+                    const separador = crearElemento('div', 'categoria-separador', numCats + '. ' + (categoria.nombre || slug).toUpperCase());
+                    const rejilla = crearElemento('div', 'rejilla-platos');
+                    rejilla.id = id;
+
+                    contenedor.appendChild(separador);
+                    contenedor.appendChild(rejilla);
+                }
+            }
+
+            const rejillaElemento = elemento(id);
+            if (!rejillaElemento) return;
 
             const variantesActivas = (
                 producto.variantes_producto || []
             ).filter(v => v.activo === true);
 
-            // No mostrar productos sin opciones activas
+            // No mostrar productos con variantes si no tienen opciones activas
             if (
                 producto.tiene_variantes &&
                 variantesActivas.length === 0
@@ -221,7 +254,7 @@ window.dm.pedidosWeb = (function () {
                 return;
             }
 
-            elemento(id).appendChild(
+            rejillaElemento.appendChild(
                 crearTarjeta(producto)
             );
         });

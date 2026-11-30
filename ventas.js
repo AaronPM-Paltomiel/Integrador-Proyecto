@@ -5,6 +5,9 @@ var graficoVentas = null;
 var filtroPedidosActivo = 'todos';
 var registrandoVentaPOS = false;
 
+// Control de ventas pendientes para evitar duplicados
+var claveVentaPendiente = null;
+var firmaVentaPendiente = null;
 
 // FUNCIONES GENERALES
 
@@ -369,15 +372,12 @@ function agregarAlCarritoPOS() {
 }
 
 
-//  MOSTRAR CARRITO POS
+// MOSTRAR CARRITO POS
 
 function renderizarCarritoPOS() {
     const contenedor = obtenerElemento('carrito-pos');
-
     const lista = obtenerElemento('lista-carrito-pos');
-
-    const totalElemento =
-        obtenerElemento('total-carrito-pos');
+    const totalElemento = obtenerElemento('total-carrito-pos');
 
     if (!contenedor || !lista || !totalElemento) {
         return;
@@ -434,9 +434,7 @@ function renderizarCarritoPOS() {
         );
 
         derecha.appendChild(boton);
-
         li.appendChild(derecha);
-
         lista.appendChild(li);
     });
 
@@ -450,103 +448,824 @@ function renderizarCarritoPOS() {
 
 function quitarDelCarritoPOS(indice) {
     carritoPOS.splice(indice, 1);
-
     renderizarCarritoPOS();
 }
 
 
-// REGISTRAR VENTA POS EN SUPABASE
 
-async function registrarVentaCompletaPOS() {
-    if (
-        registrandoVentaPOS ||
-        carritoPOS.length === 0
-    ) {
-        return;
-    }
+    // REGISTRAR VENTA POS EN SUPABASE
+    // Admin, Supervisor y Cajero
 
-    const boton = obtenerElemento('btn-vender-todo');
-
-    const origen =
-        obtenerElemento('select-mesa')?.value ||
-        'Para Llevar';
-
-    const items = carritoPOS.map(item => ({
-        producto_id: item.producto_id,
-        variante_id: item.variante_id,
-        cantidad: item.cantidad
-    }));
-
-    const total = carritoPOS.reduce(
-        (suma, item) => suma + item.subtotal,
-        0
-    );
-
-    const confirmar = confirm(
-        'Registrar la venta de ' +
-        dinero(total) +
-        ' para ' +
-        origen +
-        '?'
-    );
-
-    if (!confirmar) return;
-
-    registrandoVentaPOS = true;
-
-    if (boton) {
-        boton.disabled = true;
-    }
-
-    try {
-        const resultado =
-            await window.dm.ventas.registrarVentaPOS(
-                origen,
-                items
-            );
+    async function registrarVentaCompletaPOS() {
 
         if (
-            resultado.error ||
-            !resultado.data?.exito
+            registrandoVentaPOS ||
+            carritoPOS.length === 0
         ) {
-            mostrarAviso(
-                'No se pudo confirmar la venta: ' +
-                (
-                    resultado.error ||
-                    'Respuesta no valida'
-                ),
-                true
-            );
             return;
         }
 
-        carritoPOS = [];
+        const boton = obtenerElemento('btn-vender-todo');
 
-        renderizarCarritoPOS();
+        const origen =
+            obtenerElemento('select-mesa')?.value ||
+            'Para Llevar';
 
-        mostrarAviso(
-            'Venta registrada en Supabase por ' +
-            dinero(resultado.data.total)
+        const items = carritoPOS.map(item => ({
+            producto_id: item.producto_id,
+            variante_id: item.variante_id,
+            cantidad: item.cantidad
+        }));
+
+        const total = carritoPOS.reduce(
+            (suma, item) => suma + item.subtotal,
+            0
         );
 
-        await actualizarDashboard();
-
-        await actualizarHistorial();
-
-    } catch (error) {
-        console.error(error);
-
-        mostrarAviso(
-            'No se pudo confirmar el resultado. Revisa el historial antes de volver a intentar.',
-            true
+        const confirmar = confirm(
+            'Registrar la venta de ' +
+            dinero(total) +
+            ' para ' +
+            origen +
+            '?'
         );
 
-    } finally {
-        registrandoVentaPOS = false;
+        if (!confirmar) return;
+
+        registrandoVentaPOS = true;
 
         if (boton) {
-            boton.disabled = false;
+            boton.disabled = true;
         }
+
+        let ventaConfirmada = false;
+
+        try {
+
+            // 1. Verificar que la venta pendiente
+            // corresponda al mismo carrito y origen.
+            const firmaActual = JSON.stringify({
+                origen,
+                items
+            });
+
+            if (
+                claveVentaPendiente &&
+                firmaVentaPendiente !== firmaActual
+            ) {
+                mostrarAviso(
+                    'Existe una venta pendiente de confirmación. ' +
+                    'Comprueba su estado antes de registrar ' +
+                    'una venta diferente.',
+                    true
+                );
+                return;
+            }
+
+            // 2. Generar una clave única por venta
+            if (!claveVentaPendiente) {
+
+                claveVentaPendiente =
+                    (
+                        typeof crypto !== 'undefined' &&
+                        crypto.randomUUID
+                    )
+                        ? crypto.randomUUID()
+                        : (
+                            'pos-' + Date.now() + '-' +
+                            Math.random().toString(36).substring(2, 12)
+                        );
+
+                firmaVentaPendiente = firmaActual;
+            }
+
+            // 3. Registrar venta mediante RPC
+            const resultado =
+                await window.dm.ventas.registrarVentaPOS(
+                    origen,
+                    items,
+                    claveVentaPendiente
+                );
+
+            // 4. Comprobar respuesta de Supabase
+            if (
+                resultado.error ||
+                !resultado.data?.exito
+            ) {
+                mostrarAviso(
+                    'No se pudo confirmar la venta: ' +
+                    (
+                        resultado.error ||
+                        'Respuesta no válida'
+                    ) +
+                    '. Comprueba el historial antes de reintentar.',
+                    true
+                );
+
+                // Mantener la clave para evitar duplicados
+                return;
+            }
+
+            // 5. Venta confirmada
+            ventaConfirmada = true;
+
+            carritoPOS = [];
+
+            claveVentaPendiente = null;
+            firmaVentaPendiente = null;
+
+            renderizarCarritoPOS();
+
+            mostrarAviso(
+                'Venta registrada en Supabase por ' +
+                dinero(resultado.data.total)
+            );
+
+            // 6. Consultar el rol actual
+            const perfilActual =
+                await window.dm.auth.obtenerPerfil(true);
+
+            const rolActual = perfilActual?.rol;
+
+            // 7. Solo administrador y supervisor
+            // pueden actualizar estadísticas generales.
+            if (
+                rolActual === 'admin' ||
+                rolActual === 'supervisor'
+            ) {
+
+                const actualizaciones =
+                    await Promise.allSettled([
+                        actualizarDashboard(),
+                        actualizarHistorial()
+                    ]);
+
+                const errores = actualizaciones.filter(
+                    resultado =>
+                        resultado.status === 'rejected'
+                );
+
+                if (errores.length > 0) {
+                    console.warn(
+                        'Venta confirmada, pero hubo errores ' +
+                        'al actualizar la interfaz:',
+                        errores
+                    );
+
+                    mostrarAviso(
+                        'Venta registrada correctamente. ' +
+                        'Recarga la página para actualizar ' +
+                        'las estadísticas.',
+                        true
+                    );
+                }
+            }
+
+            // El cajero no consulta estadísticas
+            // administrativas después de registrar la venta.
+
+        } catch (error) {
+
+            console.error(
+                'ERROR REAL AL REGISTRAR VENTA POS:',
+                error
+            );
+
+            if (ventaConfirmada) {
+
+                mostrarAviso(
+                    'La venta se registró correctamente, ' +
+                    'pero ocurrió un problema al actualizar ' +
+                    'la pantalla.',
+                    true
+                );
+
+            } else {
+
+                // Conservar clave si el resultado es incierto
+                mostrarAviso(
+                    'No se pudo confirmar la venta: ' +
+                    (error?.message || 'Error desconocido') +
+                    '. Comprueba el historial antes de reintentar.',
+                    true
+                );
+            }
+
+        } finally {
+
+            registrandoVentaPOS = false;
+
+            if (boton) {
+                boton.disabled = false;
+            }
+        }
+    }
+
+
+
+// CONTROL DE VISIBILIDAD SEGÚN ROL
+
+function alternarVisibilidad(id, visible, displayOriginal = null) {
+    const el = obtenerElemento(id);
+    if (!el) return;
+
+    if (visible) {
+        el.classList.remove('oculto-por-rol');
+        if (displayOriginal) {
+            el.style.display = displayOriginal;
+        } else {
+            el.style.removeProperty('display');
+        }
+    } else {
+        el.classList.add('oculto-por-rol');
+        el.style.display = 'none';
+    }
+}
+
+function aplicarVisibilidadPorRol(perfil) {
+    if (!perfil || perfil.activo !== true) return;
+
+    const rol = perfil.rol;
+    const esAdmin = rol === 'admin';
+    const esSupervisor = rol === 'supervisor';
+    const esCajero = rol === 'cajero';
+    const esCocina = rol === 'cocina';
+
+    // Permisos por sección
+    const puedeVerEstadisticas = esAdmin || esSupervisor;
+    const puedeUsarPOS = esAdmin || esSupervisor || esCajero;
+    const puedeVerPedidos = esAdmin || esSupervisor;
+    const puedeVerHistorial = esAdmin || esSupervisor;
+    const puedeGestionarCarta = esAdmin;
+    const puedeGestionarPersonal = esAdmin;
+    const puedeVerMisVentas = esCajero;
+
+    // Secciones principales (respetando sus estilos originales de layout)
+    alternarVisibilidad('seccion-estadisticas', puedeVerEstadisticas, 'grid');
+    alternarVisibilidad('seccion-pos', puedeUsarPOS, 'block');
+    alternarVisibilidad('seccion-mis-ventas', false);
+    alternarVisibilidad('seccion-graficos', puedeVerEstadisticas, 'grid');
+    alternarVisibilidad('seccion-pedidos', puedeVerPedidos, 'block');
+    alternarVisibilidad('seccion-cocina-aviso', esCocina, 'block');
+
+    // Enlaces de navegación en el menú lateral
+    alternarVisibilidad('enlace-pedidos', puedeVerPedidos);
+    alternarVisibilidad('enlace-historial', puedeVerHistorial);
+    alternarVisibilidad('enlace-carta', puedeGestionarCarta);
+    alternarVisibilidad('enlace-personal', puedeGestionarPersonal);
+    alternarVisibilidad('enlace-mis-ventas', puedeVerMisVentas);
+
+    // Ajustar encabezados y títulos según el rol
+    const titulo = obtenerElemento('titulo-dashboard');
+    const textoMenu = obtenerElemento('texto-enlace-dashboard');
+    const enlaceDashboard = obtenerElemento('enlace-dashboard');
+
+    if (esCajero) {
+        if (titulo) titulo.textContent = 'Punto de Venta';
+        if (textoMenu) textoMenu.textContent = 'Punto de Venta';
+        if (enlaceDashboard) {
+            enlaceDashboard.setAttribute('href', '#seccion-pos');
+            enlaceDashboard.classList.add('activo');
+        }
+        const enlaceMisVentas = obtenerElemento('enlace-mis-ventas');
+        if (enlaceMisVentas) {
+            enlaceMisVentas.classList.remove('activo');
+        }
+    } else if (esCocina) {
+        if (titulo) titulo.textContent = 'Panel de Cocina';
+        if (textoMenu) textoMenu.textContent = 'Cocina';
+        if (enlaceDashboard) enlaceDashboard.setAttribute('href', '#seccion-cocina-aviso');
+    } else if (esSupervisor) {
+        if (titulo) titulo.textContent = 'Panel de Supervisión';
+        if (textoMenu) textoMenu.textContent = 'Resumen de Ventas';
+        if (enlaceDashboard) enlaceDashboard.setAttribute('href', 'dashboard.html');
+    } else {
+        // Administrador
+        if (titulo) titulo.textContent = 'Panel de Ventas (Punto de Venta)';
+        if (textoMenu) textoMenu.textContent = 'Resumen de Ventas';
+        if (enlaceDashboard) enlaceDashboard.setAttribute('href', 'dashboard.html');
+    }
+
+    // Información del usuario en el sidebar
+    const elNombre = obtenerElemento('sidebar-rol-nombre');
+    const elBadge = obtenerElemento('sidebar-rol-badge');
+
+    const etiquetasRol = {
+        admin: 'Administrador',
+        supervisor: 'Supervisor',
+        cajero: 'Cajero',
+        cocina: 'Cocina'
+    };
+
+    if (elNombre) {
+        elNombre.textContent = perfil.nombre || etiquetasRol[rol] || 'Panel';
+    }
+
+    if (elBadge) {
+        elBadge.textContent = (etiquetasRol[rol] || rol).toUpperCase();
+    }
+}
+
+
+// SECCIÓN «MIS VENTAS» (ROL CAJERO)
+
+function mostrarVistaCajero(vista) {
+    const enlacePOS = obtenerElemento('enlace-dashboard');
+    const enlaceMisVentas = obtenerElemento('enlace-mis-ventas');
+    const titulo = obtenerElemento('titulo-dashboard');
+
+    if (vista === 'mis-ventas') {
+        alternarVisibilidad('seccion-pos', false);
+        alternarVisibilidad('seccion-mis-ventas', true, 'block');
+
+        if (enlacePOS) enlacePOS.classList.remove('activo');
+        if (enlaceMisVentas) enlaceMisVentas.classList.add('activo');
+        if (titulo) titulo.textContent = 'Mis Ventas';
+
+        cargarMisVentasCajero();
+    } else {
+        // Vista Punto de Venta
+        alternarVisibilidad('seccion-mis-ventas', false);
+        alternarVisibilidad('seccion-pos', true, 'block');
+
+        if (enlaceMisVentas) enlaceMisVentas.classList.remove('activo');
+        if (enlacePOS) enlacePOS.classList.add('activo');
+        if (titulo) titulo.textContent = 'Punto de Venta';
+    }
+}
+
+async function cargarMisVentasCajero() {
+    const cuerpo = obtenerElemento('tabla-mis-ventas-cuerpo');
+    const totalCantidadEl = obtenerElemento('cajero-total-ventas');
+    const totalMontoEl = obtenerElemento('cajero-monto-acumulado');
+
+    if (!cuerpo) return;
+
+    try {
+        const { data, error } = await window.dm.supabase.rpc(
+            'fn_mis_ventas_cajero'
+        );
+
+        if (error) {
+            console.error('Error al consultar mis ventas:', error);
+            cuerpo.replaceChildren();
+            const trErr = crear('tr');
+            const tdErr = crear(
+                'td',
+                '',
+                'No se pudieron cargar tus ventas: ' + (error.message || 'Error desconocido')
+            );
+            tdErr.colSpan = 4;
+            tdErr.style.textAlign = 'center';
+            tdErr.style.color = '#dc3545';
+            trErr.appendChild(tdErr);
+            cuerpo.appendChild(trErr);
+            return;
+        }
+
+        const ventas = Array.isArray(data) ? data : [];
+
+        // Calcular cantidad de ventas y monto acumulado
+        const cantidadVentas = ventas.length;
+        const montoAcumulado = ventas.reduce(function (suma, v) {
+            return suma + numero(v.total);
+        }, 0);
+
+        if (totalCantidadEl) {
+            totalCantidadEl.textContent = String(cantidadVentas);
+        }
+
+        if (totalMontoEl) {
+            totalMontoEl.textContent = dinero(montoAcumulado);
+        }
+
+        cuerpo.replaceChildren();
+
+        if (ventas.length === 0) {
+            const trVacio = crear('tr');
+            const tdVacio = crear(
+                'td',
+                '',
+                'Aún no has registrado ninguna venta.'
+            );
+            tdVacio.colSpan = 4;
+            tdVacio.style.textAlign = 'center';
+            tdVacio.style.color = '#777';
+            trVacio.appendChild(tdVacio);
+            cuerpo.appendChild(trVacio);
+            return;
+        }
+
+        ventas.forEach(function (v) {
+            const tr = crear('tr');
+
+            const fVisible = v.fecha
+                ? (typeof v.fecha === 'string' && v.fecha.length === 10 ? v.fecha : fechaVisible(v.fecha))
+                : '-';
+            const hVisible = horaSQL(v.hora);
+            const orig = v.origen || 'Para Llevar';
+            const tot = dinero(v.total);
+
+            [fVisible, hVisible, orig, tot].forEach(function (texto, idx) {
+                const td = crear('td', '', texto);
+                if (idx === 3) {
+                    td.style.fontWeight = 'bold';
+                    td.style.color = '#1a1a2e';
+                }
+                tr.appendChild(td);
+            });
+
+            cuerpo.appendChild(tr);
+        });
+
+    } catch (err) {
+        console.error('Error inesperado al cargar mis ventas:', err);
+        cuerpo.replaceChildren();
+        const trErr = crear('tr');
+        const tdErr = crear('td', '', 'Error de conexión al cargar mis ventas.');
+        tdErr.colSpan = 4;
+        tdErr.style.textAlign = 'center';
+        tdErr.style.color = '#dc3545';
+        trErr.appendChild(tdErr);
+        cuerpo.appendChild(trErr);
+    }
+}
+
+
+// SECCIÓN «PANEL DE COCINA» (ROL COCINA)
+
+let comandasCocina = [];
+let cargandoComandasCocina = false;
+let procesandoEstadoPrep = false;
+
+function actualizarContadoresCocina(comandas) {
+    const arr = Array.isArray(comandas) ? comandas : [];
+    let pendientes = 0;
+    let enPrep = 0;
+    let listos = 0;
+
+    arr.forEach(function (c) {
+        const est = c.estado_preparacion || 'Pendiente';
+        if (est === 'En preparación') {
+            enPrep++;
+        } else if (est === 'Listo') {
+            listos++;
+        } else {
+            pendientes++;
+        }
+    });
+
+    const elPendientes = obtenerElemento('contador-cocina-pendientes');
+    const elEnPrep = obtenerElemento('contador-cocina-en-prep');
+    const elListos = obtenerElemento('contador-cocina-listos');
+    const elTotal = obtenerElemento('contador-comandas-cocina');
+
+    if (elPendientes) elPendientes.textContent = String(pendientes);
+    if (elEnPrep) elEnPrep.textContent = String(enPrep);
+    if (elListos) elListos.textContent = String(listos);
+    if (elTotal) elTotal.textContent = String(arr.length);
+}
+
+async function cargarComandasCocina() {
+    const contenedor = obtenerElemento('lista-comandas-cocina');
+    const mensajeEstado = obtenerElemento('cocina-mensaje-estado');
+
+    if (!contenedor) return;
+
+    if (cargandoComandasCocina) return;
+    cargandoComandasCocina = true;
+
+    if (mensajeEstado) {
+        mensajeEstado.style.display = 'none';
+        mensajeEstado.className = 'cocina-mensaje-estado';
+        mensajeEstado.textContent = '';
+    }
+
+    try {
+        const respuesta = await window.dm.pedidos.obtenerComandasCocina();
+
+        if (respuesta.error) {
+            console.error('Error al consultar comandas de cocina:', respuesta.error);
+
+            if (mensajeEstado) {
+                mensajeEstado.style.display = 'block';
+                mensajeEstado.className = 'cocina-mensaje-estado error';
+                mensajeEstado.textContent = 'No se pudieron consultar las comandas: ' + respuesta.error;
+            }
+
+            if (comandasCocina.length === 0) {
+                contenedor.replaceChildren();
+                const cajaError = crear('div', 'cocina-sin-comandas');
+                cajaError.appendChild(crear('p', '', '⚠️ Ocurrió un error al cargar las comandas.'));
+                const sub = crear('p', 'cocina-sin-comandas-sub', 'Verifica tu conexión y presiona «Actualizar».');
+                cajaError.appendChild(sub);
+                contenedor.appendChild(cajaError);
+            }
+            return;
+        }
+
+        const todasComandas = respuesta.data || [];
+
+        // Requisito: Mostrar únicamente las comandas que correspondan a pedidos comercialmente pendientes
+        comandasCocina = todasComandas.filter(function (comanda) {
+            return comanda.estado_pedido === 'Pendiente';
+        });
+
+        // Actualizar contadores separados (Pendiente, En preparación, Listo)
+        actualizarContadoresCocina(comandasCocina);
+
+        renderizarComandasCocina(comandasCocina);
+
+    } catch (error) {
+        console.error('Error inesperado al cargar comandas:', error);
+
+        if (mensajeEstado) {
+            mensajeEstado.style.display = 'block';
+            mensajeEstado.className = 'cocina-mensaje-estado error';
+            mensajeEstado.textContent = 'Error de conexión al cargar comandas.';
+        }
+    } finally {
+        cargandoComandasCocina = false;
+    }
+}
+
+function renderizarComandasCocina(comandas) {
+    const contenedor = obtenerElemento('lista-comandas-cocina');
+    if (!contenedor) return;
+
+    contenedor.replaceChildren();
+
+    // Requisito: Mensaje cuando no hay pedidos
+    if (!comandas || comandas.length === 0) {
+        const cajaVacia = crear('div', 'cocina-sin-comandas');
+        cajaVacia.appendChild(
+            crear('p', '', '👨‍🍳 No hay comandas pendientes en este momento.')
+        );
+        cajaVacia.appendChild(
+            crear(
+                'p',
+                'cocina-sin-comandas-sub',
+                'Los nuevos pedidos web aparecerán aquí automáticamente.'
+            )
+        );
+        contenedor.appendChild(cajaVacia);
+        return;
+    }
+
+    comandas.forEach(function (comanda) {
+        contenedor.appendChild(crearTarjetaComandaCocina(comanda));
+    });
+}
+
+function crearTarjetaComandaCocina(comanda) {
+    const estadoPrep = comanda.estado_preparacion || 'Pendiente';
+    let clasePrep = 'estado-prep-pendiente';
+    let badgeTexto = '🟡 Pendiente';
+    let badgeClase = 'badge-prep-pendiente';
+
+    if (estadoPrep === 'En preparación') {
+        clasePrep = 'estado-prep-en-preparacion';
+        badgeTexto = '🔵 En preparación';
+        badgeClase = 'badge-prep-en-preparacion';
+    } else if (estadoPrep === 'Listo') {
+        clasePrep = 'estado-prep-listo';
+        badgeTexto = '🟢 Listo';
+        badgeClase = 'badge-prep-listo';
+    }
+
+    const tarjeta = crear('article', 'tarjeta-comanda ' + clasePrep);
+    tarjeta.dataset.pedidoId = comanda.id || '';
+    tarjeta.dataset.estadoPrep = estadoPrep;
+
+    // 1. Cabecera de la comanda
+    const cabecera = crear('header', 'comanda-cabecera');
+
+    const infoPedido = crear('div');
+    const tipo = crear(
+        'span',
+        'comanda-tipo',
+        comanda.tipo_pedido || 'Delivery Web'
+    );
+    const numero = crear(
+        'strong',
+        'comanda-numero',
+        'Pedido #' + (comanda.numero_pedido || 'S/N')
+    );
+    infoPedido.append(tipo, numero);
+
+    const meta = crear('div', 'comanda-meta');
+    const hora = crear(
+        'span',
+        'comanda-hora',
+        '⏰ ' + (comanda.hora_pedido || horaSQL(comanda.creado_en) || 'Hora desc.')
+    );
+    const badge = crear(
+        'span',
+        'comanda-estado-badge ' + badgeClase,
+        badgeTexto
+    );
+    meta.append(hora, badge);
+
+    cabecera.append(infoPedido, meta);
+    tarjeta.appendChild(cabecera);
+
+    // 2. Cuerpo con lista de platillos a preparar
+    const cuerpo = crear('div', 'comanda-cuerpo');
+
+    const tituloPlatillos = crear(
+        'h4',
+        'comanda-seccion-titulo',
+        'Platillos a preparar:'
+    );
+    cuerpo.appendChild(tituloPlatillos);
+
+    const lista = crear('ul', 'comanda-lista-platillos');
+    let totalItems = 0;
+
+    const platillos = Array.isArray(comanda.platillos) ? comanda.platillos : [];
+
+    platillos.forEach(function (platillo) {
+        const itemLi = crear('li', 'comanda-item-platillo');
+
+        const cantidad = Number(platillo.cantidad) || 1;
+        totalItems += cantidad;
+
+        const cantSpan = crear(
+            'span',
+            'comanda-item-cantidad',
+            cantidad + 'x'
+        );
+
+        const detalleDiv = crear('div', 'comanda-item-detalle');
+        const nombreSpan = crear(
+            'span',
+            'comanda-item-nombre',
+            platillo.nombre_producto || 'Plato'
+        );
+        detalleDiv.appendChild(nombreSpan);
+
+        if (
+            platillo.variante &&
+            platillo.variante !== 'Estandar' &&
+            platillo.variante !== 'Estándar'
+        ) {
+            const varianteSpan = crear(
+                'span',
+                'comanda-item-variante',
+                'Opción: ' + platillo.variante
+            );
+            detalleDiv.appendChild(varianteSpan);
+        }
+
+        itemLi.append(cantSpan, detalleDiv);
+        lista.appendChild(itemLi);
+    });
+
+    if (platillos.length === 0) {
+        const vacioLi = crear(
+            'li',
+            'comanda-item-platillo',
+            'Sin detalle de platillos.'
+        );
+        lista.appendChild(vacioLi);
+    }
+
+    cuerpo.appendChild(lista);
+
+    // 3. Observaciones / notas de preparación (si existen y no están vacías)
+    const notas = comanda.notas_preparacion;
+    if (
+        notas &&
+        notas !== '(sin notas de preparación)' &&
+        notas.trim() !== ''
+    ) {
+        const cajaNotas = crear('div', 'comanda-notas');
+        const tituloNotas = crear('strong', '', '📝 Observaciones: ');
+        const textoNotas = document.createTextNode(notas);
+        cajaNotas.append(tituloNotas, textoNotas);
+        cuerpo.appendChild(cajaNotas);
+    }
+
+    tarjeta.appendChild(cuerpo);
+
+    // 4. Pie de comanda: resumen de cantidades y acciones de preparación
+    const pie = crear('footer', 'comanda-pie');
+    const totalSpan = crear(
+        'span',
+        'comanda-total-items',
+        totalItems + (totalItems === 1 ? ' platillo' : ' platillos')
+    );
+
+    const cajaAcciones = crear('div', 'comanda-acciones');
+
+    if (estadoPrep === 'Pendiente') {
+        const btnIniciar = crear('button', 'btn-iniciar-prep', '▶ Iniciar preparación');
+        btnIniciar.type = 'button';
+        btnIniciar.title = 'Comenzar la preparación de este pedido en cocina';
+        btnIniciar.addEventListener('click', function () {
+            cambiarEstadoPreparacion(comanda.id, 'En preparación', btnIniciar);
+        });
+        cajaAcciones.appendChild(btnIniciar);
+    } else if (estadoPrep === 'En preparación') {
+        const btnListo = crear('button', 'btn-marcar-listo', '✅ Marcar como listo');
+        btnListo.type = 'button';
+        btnListo.title = 'Marcar pedido como preparado y listo para despacho';
+        btnListo.addEventListener('click', function () {
+            cambiarEstadoPreparacion(comanda.id, 'Listo', btnListo);
+        });
+        cajaAcciones.appendChild(btnListo);
+    } else if (estadoPrep === 'Listo') {
+        const avisoListo = crear('span', 'comanda-listo-aviso', '✅ Listo para despacho');
+        cajaAcciones.appendChild(avisoListo);
+    }
+
+    pie.append(totalSpan, cajaAcciones);
+    tarjeta.appendChild(pie);
+
+    return tarjeta;
+}
+
+async function cambiarEstadoPreparacion(pedidoId, nuevoEstado, boton) {
+    if (!pedidoId || !nuevoEstado) return;
+
+    if (procesandoEstadoPrep) {
+        return;
+    }
+
+    const mensajeConfirmacion = nuevoEstado === 'En preparación'
+        ? '¿Confirmas iniciar la preparación de este pedido?'
+        : '¿Confirmas que este pedido está terminado y LISTO para despacho?';
+
+    if (!window.confirm(mensajeConfirmacion)) {
+        return;
+    }
+
+    procesandoEstadoPrep = true;
+    const textoOriginal = boton ? boton.textContent : '';
+    if (boton) {
+        boton.disabled = true;
+        boton.textContent = '⏳ Guardando...';
+    }
+
+    const mensajeEstado = obtenerElemento('cocina-mensaje-estado');
+    if (mensajeEstado) {
+        mensajeEstado.style.display = 'none';
+        mensajeEstado.className = 'cocina-mensaje-estado';
+        mensajeEstado.textContent = '';
+    }
+
+    try {
+        const res = await window.dm.pedidos.actualizarEstadoPreparacion(pedidoId, nuevoEstado);
+
+        if (res.error) {
+            console.error('Error al actualizar estado de preparación:', res.error);
+            alert('No se pudo actualizar el estado de preparación: ' + res.error);
+
+            if (mensajeEstado) {
+                mensajeEstado.style.display = 'block';
+                mensajeEstado.className = 'cocina-mensaje-estado error';
+                mensajeEstado.textContent = 'Error: ' + res.error;
+            }
+
+            if (boton) {
+                boton.disabled = false;
+                boton.textContent = textoOriginal;
+            }
+            return;
+        }
+
+        // Actualizar localmente el pedido en la lista en memoria
+        const idx = comandasCocina.findIndex(function (c) {
+            return c.id === pedidoId;
+        });
+        if (idx !== -1) {
+            comandasCocina[idx].estado_preparacion = nuevoEstado;
+        }
+
+        // Actualizar contadores y volver a renderizar sin recargar toda la página
+        actualizarContadoresCocina(comandasCocina);
+        renderizarComandasCocina(comandasCocina);
+
+        if (mensajeEstado) {
+            mensajeEstado.style.display = 'block';
+            mensajeEstado.className = 'cocina-mensaje-estado exito';
+            mensajeEstado.textContent = 'Estado de preparación actualizado a «' + nuevoEstado + '» correctamente.';
+            setTimeout(function () {
+                if (mensajeEstado && mensajeEstado.className.includes('exito')) {
+                    mensajeEstado.style.display = 'none';
+                }
+            }, 3500);
+        }
+
+    } catch (err) {
+        console.error('Error de red al actualizar estado:', err);
+        alert('Error de conexión al actualizar el estado de preparación.');
+        if (boton) {
+            boton.disabled = false;
+            boton.textContent = textoOriginal;
+        }
+    } finally {
+        procesandoEstadoPrep = false;
     }
 }
 
@@ -554,6 +1273,11 @@ async function registrarVentaCompletaPOS() {
 // ACTUALIZAR KPI DEL DASHBOARD
 
 async function actualizarDashboard() {
+    const perfil = await window.dm.auth.obtenerPerfil();
+    if (!perfil || !['admin', 'supervisor'].includes(perfil.rol)) {
+        return;
+    }
+
     if (
         !obtenerElemento('kpi-ventas-hoy') &&
         !obtenerElemento('graficoVentas')
@@ -774,6 +1498,11 @@ function renderizarTabla(ventas) {
 // CARGAR PEDIDOS DESDE SUPABASE
 
 async function cargarPedidos() {
+    const perfil = await window.dm.auth.obtenerPerfil();
+    if (!perfil || !['admin', 'supervisor'].includes(perfil.rol)) {
+        return;
+    }
+
     const contenedor =
         obtenerElemento('lista-pedidos');
 
@@ -1107,11 +1836,11 @@ function crearTarjetaPedido(pedido) {
 }
 
 
+
 // DESPACHAR O NO CONCRETAR PEDIDOS
 
 async function procesarPedido(pedido, accion) {
-    const esDespacho =
-        accion === 'despachar';
+    const esDespacho = accion === 'despachar';
 
     const mensaje = esDespacho
         ? '¿Confirmar despacho y registrar una venta?'
@@ -1119,10 +1848,8 @@ async function procesarPedido(pedido, accion) {
 
     const confirmar = confirm(
         mensaje +
-        '\nPedido: ' +
-        pedido.numero_pedido +
-        '\nTotal: ' +
-        dinero(pedido.total)
+        '\nPedido: ' + pedido.numero_pedido +
+        '\nTotal: ' + dinero(pedido.total)
     );
 
     if (!confirmar) return;
@@ -1131,65 +1858,94 @@ async function procesarPedido(pedido, accion) {
         '.btn-despachar, .btn-no-concretado'
     );
 
-    botones.forEach(function (boton) {
+    botones.forEach(boton => {
         boton.disabled = true;
     });
 
-    try {
-        const respuesta = esDespacho
-            ? await window.dm.pedidos.despacharPedido(
-                pedido.id
-            )
-            : await window.dm.pedidos.noConcretarPedido(
-                pedido.id
-            );
+    let operacionConfirmada = false;
 
-        if (
-            respuesta.error ||
-            !respuesta.data?.exito
-        ) {
+    try {
+        // 1. Ejecutar la operación en Supabase
+        const respuesta = esDespacho
+            ? await window.dm.pedidos.despacharPedido(pedido.id)
+            : await window.dm.pedidos.noConcretarPedido(pedido.id);
+
+        if (respuesta.error || !respuesta.data?.exito) {
             mostrarAviso(
-                'No se pudo actualizar el pedido: ' +
-                (
-                    respuesta.error ||
-                    'Respuesta no valida'
-                ),
+                'No se pudo confirmar el pedido: ' +
+                (respuesta.error || 'Respuesta no válida') +
+                '. Comprueba su estado antes de reintentar.',
                 true
             );
             return;
         }
 
+        operacionConfirmada = true;
+
+        // 2. Mostrar confirmación de la operación
         mostrarAviso(
             esDespacho
                 ? 'Pedido despachado y venta registrada en Supabase.'
                 : 'Pedido marcado como no concretado.'
         );
 
-        await Promise.all([
+        // 3. Actualizar la interfaz por separado
+        const actualizaciones = await Promise.allSettled([
             cargarPedidos(),
             actualizarDashboard(),
             actualizarHistorial()
         ]);
 
+        const erroresActualizacion = actualizaciones.filter(
+            resultado => resultado.status === 'rejected'
+        );
+
+        if (erroresActualizacion.length > 0) {
+            console.error(
+                'Error al actualizar la interfaz:',
+                erroresActualizacion
+            );
+
+            mostrarAviso(
+                'El pedido se procesó correctamente, pero ' +
+                'algunas secciones no se actualizaron. ' +
+                'Recarga la página para ver los cambios.',
+                true
+            );
+        }
+
     } catch (error) {
-        console.error(error);
+        console.error(
+            'ERROR REAL AL PROCESAR PEDIDO:',
+            error
+        );
 
         mostrarAviso(
-            'No se pudo confirmar el estado. Comprueba los pedidos antes de reintentar.',
+            operacionConfirmada
+                ? 'El pedido fue procesado, pero ocurrió ' +
+                  'un error al actualizar la pantalla.'
+                : 'No se pudo confirmar el estado del pedido. ' +
+                  'Comprueba su estado antes de reintentar.',
             true
         );
 
     } finally {
-        botones.forEach(function (boton) {
+        botones.forEach(boton => {
             boton.disabled = false;
         });
     }
 }
 
 
+
 // HISTORIAL DE VENTAS SUPABASE
 
 async function actualizarHistorial() {
+    const perfil = await window.dm.auth.obtenerPerfil();
+    if (!perfil || !['admin', 'supervisor'].includes(perfil.rol)) {
+        return;
+    }
+
     const cuerpo =
         obtenerElemento('cuerpo-historial');
 
@@ -1299,14 +2055,41 @@ async function renderizarHistorial(fechaFiltro) {
 }
 
 
-// REFRESCAR INFORMACION
+// REFRESCAR INFORMACION SEGUN ROL
 
 async function refrescarDatos() {
-    await Promise.all([
-        cargarPedidos(),
-        actualizarDashboard(),
-        actualizarHistorial()
-    ]);
+    const perfil = await window.dm.auth.obtenerPerfil();
+    if (!perfil || perfil.activo !== true) return;
+
+    const rol = perfil.rol;
+
+    if (rol === 'admin' || rol === 'supervisor') {
+        const tareas = [
+            cargarPedidos(),
+            actualizarDashboard()
+        ];
+
+        if (obtenerElemento('cuerpo-historial')) {
+            tareas.push(actualizarHistorial());
+        }
+
+        await Promise.all(tareas);
+    } else if (rol === 'cajero') {
+        // El cajero solo mantiene al día el catálogo de productos POS
+        await cargarProductosPOS();
+
+        // Si la sección Mis Ventas está activa, refrescar su listado
+        const seccionMisVentas = obtenerElemento('seccion-mis-ventas');
+        if (
+            seccionMisVentas &&
+            seccionMisVentas.style.display !== 'none' &&
+            !seccionMisVentas.classList.contains('oculto-por-rol')
+        ) {
+            await cargarMisVentasCajero();
+        }
+    } else if (rol === 'cocina') {
+        await cargarComandasCocina();
+    }
 }
 
 
@@ -1371,16 +2154,47 @@ function configurarEventos() {
                 actualizarHistorial();
             }
         );
+
+    // Navegación del cajero entre Punto de Venta y Mis Ventas
+    obtenerElemento('enlace-mis-ventas')
+        ?.addEventListener('click', function (e) {
+            e.preventDefault();
+            mostrarVistaCajero('mis-ventas');
+        });
+
+    obtenerElemento('enlace-dashboard')
+        ?.addEventListener('click', function (e) {
+            if (this.getAttribute('href') === '#seccion-pos') {
+                e.preventDefault();
+                mostrarVistaCajero('pos');
+            }
+        });
+
+    obtenerElemento('btn-refrescar-mis-ventas')
+        ?.addEventListener('click', function () {
+            cargarMisVentasCajero();
+        });
+
+    // Botón de refrescar comandas para el área de cocina
+    obtenerElemento('btn-actualizar-cocina')
+        ?.addEventListener('click', async function () {
+            const btn = this;
+            btn.disabled = true;
+            btn.textContent = '⏳ Actualizando...';
+            try {
+                await cargarComandasCocina();
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🔄 Actualizar';
+            }
+        });
 }
-
-
-// INICIALIZAR DASHBOARD
-
+// INICIALIZAR DASHBOARD SEGUN ROL
 document.addEventListener(
     'DOMContentLoaded',
     async function () {
 
-        // Comprobar modulos disponibles
+         // 1. Comprobar módulos disponibles
         if (
             !window.dm?.auth ||
             !window.dm?.productos ||
@@ -1388,41 +2202,118 @@ document.addEventListener(
             !window.dm?.ventas
         ) {
             mostrarAviso(
-                'Faltan modulos JavaScript de D\'Monster para conectar Supabase.',
+                'Faltan módulos JavaScript de D\'Monster para conectar Supabase.',
                 true
             );
             return;
         }
 
-        // Comprobar rol administrador
-        const autorizado =
-            await window.dm.auth.protegerPagina();
+        try {
+            // 2. Validar sesión y acceso laboral
+            const autorizado =
+                await window.dm.auth.protegerPagina();
 
-        if (!autorizado) return;
+            if (!autorizado) return;
 
-        document.body.classList.remove(
-            'auth-pendiente'
-        );
+            // 3. Obtener perfil actualizado
+            const perfil =
+                await window.dm.auth.obtenerPerfil(true);
 
-        // Activar interfaz
-        configurarEventos();
-
-        mostrarFecha();
-
-        // Cargar productos, pedidos y ventas
-        await Promise.all([
-            cargarProductosPOS(),
-            refrescarDatos()
-        ]);
-
-        // Actualizar datos cada 45 segundos
-        setInterval(function () {
-            if (
-                document.visibilityState === 'visible' &&
-                !registrandoVentaPOS
-            ) {
-                refrescarDatos();
+            if (!perfil || perfil.activo !== true) {
+                mostrarAviso(
+                    'Tu cuenta no tiene acceso activo al panel.',
+                    true
+                );
+                return;
             }
-        }, 45000);
+
+            const rolActual = perfil.rol;
+
+            console.log(
+                'D\'Monster - Rol autenticado:',
+                rolActual
+            );
+
+            // 4. Aplicar visibilidad según rol
+            aplicarVisibilidadPorRol(perfil);
+
+            // 5. Activar botones y eventos una sola vez
+            configurarEventos();
+
+            console.log(
+                'D\'Monster - Eventos del POS configurados'
+            );
+
+            // 6. Mostrar interfaz autorizada
+            document.body.classList.remove(
+                'auth-pendiente'
+            );
+
+            // 7. Mostrar fecha actual
+            mostrarFecha();
+
+            // 8. Cargar datos según permisos
+            if (
+                rolActual === 'admin' ||
+                rolActual === 'supervisor'
+            ) {
+                await Promise.all([
+                    cargarProductosPOS(),
+                    refrescarDatos()
+                ]);
+
+            } else if (rolActual === 'cajero') {
+                // Cajero: únicamente catálogo POS
+                await cargarProductosPOS();
+
+            } else if (rolActual === 'cocina') {
+                // Cocina: consultar comandas pendientes
+                await cargarComandasCocina();
+            }
+
+            // 9. Actualizaciones automáticas
+            if (
+                rolActual === 'admin' ||
+                rolActual === 'supervisor'
+            ) {
+                setInterval(function () {
+                    if (
+                        document.visibilityState === 'visible' &&
+                        !registrandoVentaPOS
+                    ) {
+                        refrescarDatos().catch(function (error) {
+                            console.error(
+                                'Error al refrescar dashboard:',
+                                error
+                            );
+                        });
+                    }
+                }, 45000);
+            } else if (rolActual === 'cocina') {
+                // Actualización automática para cocina cada 30 segundos
+                setInterval(function () {
+                    if (document.visibilityState === 'visible') {
+                        cargarComandasCocina().catch(function (error) {
+                            console.error(
+                                'Error al refrescar comandas de cocina:',
+                                error
+                            );
+                        });
+                    }
+                }, 30000);
+            }
+
+        } catch (error) {
+            console.error(
+                'ERROR AL INICIALIZAR DASHBOARD:',
+                error
+            );
+
+            mostrarAviso(
+                'No se pudo iniciar el panel: ' +
+                (error?.message || 'Error desconocido'),
+                true
+            );
+        }
     }
 );

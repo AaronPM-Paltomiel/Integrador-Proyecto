@@ -27,15 +27,27 @@ window.dm.ventas = (function () {
         ].join('-');
     }
 
-    // Registrar una venta desde el punto de venta
-    async function registrarVentaPOS(origen, items) {
+    // Registrar una venta desde el punto de venta con clave de idempotencia obligatoria
+    async function registrarVentaPOS(origen, items, claveIdempotencia = null) {
         try {
+            // Toda venta POS debe contar obligatoriamente con clave de idempotencia.
+            // Si el llamador no suministró una, se autogenera un identificador único seguro.
+            let clave = claveIdempotencia;
+            if (!clave || typeof clave !== 'string' || clave.trim() === '') {
+                clave = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : ('pos-' + Date.now() + '-' + Math.random().toString(36).substring(2, 12));
+            }
+
+            const parametros = {
+                p_origen: origen,
+                p_items: items,
+                p_clave_idempotencia: clave.trim()
+            };
+
             const { data, error } = await sb.rpc(
                 'fn_registrar_venta_pos',
-                {
-                    p_origen: origen,
-                    p_items: items
-                }
+                parametros
             );
 
             if (error) {

@@ -504,9 +504,12 @@ DECLARE
     v_total_dia       NUMERIC(10,2);
     v_i               INTEGER;
 BEGIN
-    IF NOT public.fn_es_admin() THEN
-        RETURN jsonb_build_object('error', 'Acceso denegado: se requiere rol administrador');
-    END IF;
+    IF NOT public.fn_es_supervisor() THEN
+    RETURN jsonb_build_object(
+        'error',
+        'Acceso denegado: se requiere rol administrador o supervisor'
+    );
+END IF;
 
     -- Total de ventas de hoy (zona horaria local)
     SELECT COALESCE(SUM(total), 0) INTO v_ventas_hoy
@@ -577,4 +580,3 @@ CREATE TRIGGER trg_crear_perfil_usuario
     AFTER INSERT ON auth.users
     FOR EACH ROW EXECUTE FUNCTION public.fn_crear_perfil_usuario();
 
--- FIN DEL ARCHIVO 03 - Siguiente: ejecutar 04_indices.sql

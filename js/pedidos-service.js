@@ -121,11 +121,65 @@ window.dm.pedidos = (function () {
         }
     }
 
+    // Obtener comandas de cocina (roles: cocina y admin)
+    // Llama a fn_pedidos_cocina en PostgreSQL via RPC.
+    // Solo expone datos de preparación de alimentos, sin datos financieros ni privados.
+    async function obtenerComandasCocina() {
+        try {
+            const { data, error } = await sb.rpc('fn_pedidos_cocina');
+
+            if (error) {
+                console.error('Error al consultar comandas:', error);
+                return { error: error.message, data: [] };
+            }
+
+            if (data && data.error) {
+                return { error: data.error, data: [] };
+            }
+
+            return { data: data?.data || [] };
+        } catch (e) {
+            console.error('Error de conexion al consultar comandas:', e);
+            return { error: 'Error de conexion al consultar comandas.', data: [] };
+        }
+    }
+
+    // Actualizar estado de preparación en cocina (roles: cocina y admin)
+    // Llama a fn_actualizar_estado_preparacion en PostgreSQL via RPC.
+    // Transiciones: 'Pendiente' -> 'En preparación' -> 'Listo'
+    async function actualizarEstadoPreparacion(pedidoId, nuevoEstado) {
+        try {
+            const { data, error } = await sb.rpc(
+                'fn_actualizar_estado_preparacion',
+                {
+                    p_pedido_id: pedidoId,
+                    p_nuevo_estado: nuevoEstado
+                }
+            );
+
+            if (error) {
+                console.error('Error al actualizar estado de preparación:', error);
+                return { error: error.message };
+            }
+
+            if (data && data.error) {
+                return { error: data.error };
+            }
+
+            return { data };
+        } catch (e) {
+            console.error('Error de conexión al actualizar estado de preparación:', e);
+            return { error: 'Error de conexión al actualizar el pedido.' };
+        }
+    }
+
     return {
         crearPedido,
         obtenerPedidos,
         contarPendientes,
         despacharPedido,
-        noConcretarPedido
+        noConcretarPedido,
+        obtenerComandasCocina,
+        actualizarEstadoPreparacion
     };
 })();

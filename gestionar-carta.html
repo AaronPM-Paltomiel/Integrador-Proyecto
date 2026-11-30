@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -7,34 +6,117 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
 
-    <!-- Estilos originales -->
+    <!-- Estilos base del dashboard -->
     <link rel="stylesheet" href="CSS/dashboard.css">
 
-    <!-- Libreria Supabase -->
+    <!-- Librería Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
-        /* Estructura principal */
-        .admin-cuerpo-pantalla {
-            background: white;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        /* Pestañas de Navegación */
+        .pestanas-admin {
             display: flex;
-            flex-direction: column;
-            gap: 30px;
+            gap: 10px;
+            margin-bottom: 22px;
+            border-bottom: 2px solid #e9ecef;
+            padding-bottom: 2px;
         }
 
-        @media (min-width: 900px) {
+        .tab-btn {
+            background: #e9ecef;
+            border: none;
+            padding: 12px 22px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #495057;
+            border-radius: 8px 8px 0 0;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tab-btn:hover {
+            background: #dee2e6;
+            color: #1a1a2e;
+        }
+
+        .tab-btn.activo {
+            background: #e94560;
+            color: white;
+            box-shadow: 0 -2px 6px rgba(233, 69, 96, 0.2);
+        }
+
+        .panel-pestana {
+            display: none;
+        }
+
+        .panel-pestana.activo {
+            display: block;
+        }
+
+        /* Estructura de paneles */
+        .admin-cuerpo-pantalla {
+            background: white;
+            padding: 28px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+        }
+
+        @media (min-width: 960px) {
             .admin-cuerpo-pantalla {
                 flex-direction: row;
+                align-items: flex-start;
             }
         }
 
-        .admin-formulario,
+        .admin-formulario {
+            flex: 0 0 380px;
+            background: #fdfdfd;
+            border: 1px solid #e9ecef;
+            padding: 22px;
+            border-radius: 10px;
+        }
+
+        @media (min-width: 1200px) {
+            .admin-formulario {
+                flex: 0 0 420px;
+            }
+        }
+
         .admin-lista {
             flex: 1;
             min-width: 0;
+        }
+
+        /* Mensajes de notificación */
+        .mensaje-aviso {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            display: none;
+        }
+
+        .mensaje-aviso.visible {
+            display: block;
+        }
+
+        .mensaje-aviso.error {
+            background: #ffe5e9;
+            color: #a52235;
+            border: 1px solid #f5c6cb;
+        }
+
+        .mensaje-aviso.exito {
+            background: #e7f6eb;
+            color: #155724;
+            border: 1px solid #c3e6cb;
         }
 
         /* Campos del formulario */
@@ -45,19 +127,24 @@
         }
 
         .admin-campo label {
-            margin-bottom: 5px;
-            font-weight: bold;
-            font-size: 0.9rem;
+            margin-bottom: 6px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: #2c3e50;
         }
 
-        .admin-campo input,
+        .admin-campo input[type="text"],
+        .admin-campo input[type="number"],
+        .admin-campo input[type="url"],
         .admin-campo textarea,
         .admin-campo select {
-            padding: 8px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            font-size: 0.95rem;
+            padding: 10px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 0.92rem;
             width: 100%;
+            transition: border-color 0.2s;
+            background: white;
         }
 
         .admin-campo input:focus,
@@ -65,36 +152,260 @@
         .admin-campo select:focus {
             outline: none;
             border-color: #e94560;
+            box-shadow: 0 0 0 3px rgba(233, 69, 96, 0.15);
         }
 
-        /* Botones */
+        .admin-campo small {
+            color: #6c757d;
+            font-size: 0.78rem;
+            margin-top: 4px;
+        }
+
+        /* Fila de switches / checkboxes */
+        .fila-switches {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            border: 1px solid #e9ecef;
+        }
+
+        .switch-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: #333;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .switch-label input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #e94560;
+            cursor: pointer;
+        }
+
+        /* Sección de Fotografía */
+        .seccion-foto {
+            background: #f8f9fa;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 14px;
+            margin-bottom: 16px;
+        }
+
+        .opciones-origen-foto {
+            display: flex;
+            gap: 14px;
+            margin-bottom: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .opciones-origen-foto label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+
+        .contenedor-preview-foto {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-top: 12px;
+            padding: 10px;
+            background: white;
+            border: 1px dashed #cbd5e1;
+            border-radius: 8px;
+        }
+
+        .preview-img-box {
+            width: 80px;
+            height: 80px;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #eee;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #ddd;
+        }
+
+        .preview-img-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .preview-detalles {
+            flex: 1;
+            font-size: 0.82rem;
+            color: #555;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .btn-deshacer-foto {
+            align-self: flex-start;
+            background: #e2e8f0;
+            color: #475569;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+
+        .btn-deshacer-foto:hover {
+            background: #cbd5e1;
+            color: #1e293b;
+        }
+
+        .indicador-subiendo-foto {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            color: #0d6efd;
+            font-weight: 600;
+            font-size: 0.82rem;
+            margin-top: 6px;
+        }
+
+        .indicador-subiendo-foto.activo {
+            display: flex;
+        }
+
+        .mini-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(13, 110, 253, 0.2);
+            border-top-color: #0d6efd;
+            border-radius: 50%;
+            animation: girar 0.8s linear infinite;
+        }
+
+        /* Sección de Variantes */
+        .seccion-variantes-admin {
+            display: none;
+            background: #fffdf5;
+            border: 1px solid #ffeeba;
+            border-radius: 8px;
+            padding: 14px;
+            margin-bottom: 16px;
+        }
+
+        .seccion-variantes-admin.visible {
+            display: block;
+        }
+
+        .seccion-variantes-admin h4 {
+            font-size: 0.95rem;
+            color: #856404;
+            margin-bottom: 6px;
+        }
+
+        .tabla-variantes {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+            margin: 10px 0;
+            background: white;
+        }
+
+        .tabla-variantes th,
+        .tabla-variantes td {
+            padding: 8px;
+            border: 1px solid #e9ecef;
+            text-align: left;
+        }
+
+        .tabla-variantes th {
+            background: #f8f9fa;
+            font-weight: 700;
+        }
+
+        .form-mini-variante {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr auto;
+            gap: 8px;
+            align-items: end;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed #e9ecef;
+        }
+
+        @media (max-width: 600px) {
+            .form-mini-variante {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        .form-mini-variante input {
+            padding: 6px 8px;
+            font-size: 0.82rem;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 100%;
+        }
+
+        .btn-mini-var {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            background: #ffc107;
+            color: #212529;
+        }
+
+        .btn-mini-var:hover {
+            background: #e0a800;
+        }
+
+        /* Botones principales */
         .admin-botones {
             display: flex;
             gap: 10px;
-            flex-wrap: wrap;
+            margin-top: 18px;
         }
 
         .btn-guardar {
             background: #28a745;
             color: white;
-            padding: 10px 15px;
+            padding: 12px 20px;
             border: none;
-            border-radius: 5px;
+            border-radius: 6px;
             cursor: pointer;
-            font-weight: bold;
+            font-weight: 700;
+            font-size: 0.95rem;
+            flex: 1;
+            transition: background 0.2s;
+        }
+
+        .btn-guardar:hover {
+            background: #218838;
         }
 
         .btn-cancelar {
             background: #6c757d;
             color: white;
-            padding: 10px 15px;
+            padding: 12px 18px;
             border: none;
-            border-radius: 5px;
+            border-radius: 6px;
             cursor: pointer;
-        }
-
-        .btn-guardar:hover {
-            background: #218838;
+            font-size: 0.95rem;
+            transition: background 0.2s;
         }
 
         .btn-cancelar:hover {
@@ -107,53 +418,182 @@
             cursor: not-allowed;
         }
 
-        /* Tabla de productos */
-        #tabla-admin {
+        /* Barra de búsqueda y filtros */
+        .barra-filtros-admin {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            background: #f8f9fa;
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+
+        .grupo-busqueda {
+            display: flex;
+            gap: 10px;
+            flex: 1;
+            min-width: 240px;
+        }
+
+        .grupo-busqueda input {
+            flex: 1;
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 0.88rem;
+        }
+
+        .grupo-selectores {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .grupo-selectores select {
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 0.88rem;
+            background: white;
+        }
+
+        /* Tabla de productos y categorías */
+        .tabla-scroll {
+            overflow-x: auto;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+        }
+
+        .tabla-admin {
             width: 100%;
             border-collapse: collapse;
+            font-size: 0.88rem;
+            background: white;
         }
 
-        #tabla-admin th {
-            padding: 10px;
-            border-bottom: 1px solid #ddd;
-            background: #f8f9fa;
+        .tabla-admin th {
+            padding: 12px 10px;
+            background: #f1f3f5;
+            color: #495057;
+            font-weight: 700;
+            border-bottom: 2px solid #dee2e6;
             text-align: left;
+            white-space: nowrap;
         }
 
-        #cuerpo-tabla td {
+        .tabla-admin td {
             padding: 10px;
             border-bottom: 1px solid #eee;
+            vertical-align: middle;
+        }
+
+        .tabla-admin tr:hover td {
+            background-color: #fcfcfd;
+        }
+
+        .miniatura-tabla {
+            width: 44px;
+            height: 44px;
+            border-radius: 6px;
+            object-fit: cover;
+            border: 1px solid #ddd;
+            background: #eee;
+            display: block;
+        }
+
+        /* Badges de estado */
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .badge-disponible {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .badge-agotado {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .badge-activo {
+            background: #cfe2ff;
+            color: #084298;
+        }
+
+        .badge-inactivo {
+            background: #e2e3e5;
+            color: #41464b;
+        }
+
+        .badge-variantes {
+            background: #fff3cd;
+            color: #664d03;
+            font-size: 0.72rem;
+            margin-left: 4px;
+        }
+
+        /* Botones de acción en tabla */
+        .btn-accion {
+            padding: 5px 9px;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-right: 4px;
+            margin-bottom: 4px;
+            display: inline-block;
         }
 
         .btn-editar {
-            background: #007bff;
+            background: #0d6efd;
             color: white;
-            border: none;
-            padding: 5px 10px;
-            border-radius: 3px;
-            cursor: pointer;
-            margin-right: 5px;
-            margin-bottom: 5px;
-        }
-
-        .btn-quitar {
-            background: #dc3545;
-            color: white;
-            border: none;
-            padding: 5px 10px;
-            border-radius: 3px;
-            cursor: pointer;
         }
 
         .btn-editar:hover {
-            background: #0056b3;
+            background: #0b5ed7;
         }
 
-        .btn-quitar:hover {
-            background: #c82333;
+        .btn-toggle-disp {
+            background: #ffc107;
+            color: #212529;
         }
 
-        /* Proteccion visual */
+        .btn-toggle-disp:hover {
+            background: #e0a800;
+        }
+
+        .btn-toggle-activo {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-toggle-activo:hover {
+            background: #5c636a;
+        }
+
+        .btn-eliminar {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-eliminar:hover {
+            background: #bb2d3b;
+        }
+
+        /* Protección visual de carga */
         body.auth-pendiente .dashboard-contenedor {
             display: none;
         }
@@ -184,24 +624,23 @@
         }
 
         @keyframes girar {
-            to {
-                transform: rotate(360deg);
-            }
+            to { transform: rotate(360deg); }
         }
 
-        /* Adaptacion a celulares */
-        @media (max-width: 600px) {
+        /* Responsive */
+        @media (max-width: 768px) {
             .admin-cuerpo-pantalla {
-                padding: 18px;
+                padding: 16px;
                 gap: 20px;
             }
 
-            .admin-botones button {
-                flex: 1;
+            .barra-filtros-admin {
+                flex-direction: column;
+                align-items: stretch;
             }
 
-            #tabla-admin {
-                font-size: 0.85rem;
+            .grupo-selectores {
+                flex-direction: column;
             }
         }
     </style>
@@ -209,20 +648,23 @@
 
 <body class="auth-pendiente">
 
-    <!-- Verificacion de acceso -->
+    <!-- Verificación de acceso seguro -->
     <div class="pantalla-verificacion" role="status">
         <div class="spinner-verificacion"></div>
-        <p>Verificando acceso de administrador...</p>
+        <p>Verificando permisos de Administrador...</p>
     </div>
 
     <div class="dashboard-contenedor">
 
-        <!-- Menu lateral -->
+        <!-- Menú lateral unificado -->
         <aside class="sidebar">
 
             <div class="logo-sidebar">
                 <img src="logo.png" alt="D'Monster" width="60">
-                <h2>Admin</h2>
+                <div>
+                    <h2 id="sidebar-rol-nombre">Panel</h2>
+                    <p id="sidebar-rol-badge" style="font-size:0.75rem; color:#e94560; margin-top:2px; font-weight:700;"></p>
+                </div>
             </div>
 
             <nav class="nav-sidebar">
@@ -231,16 +673,9 @@
                     Resumen de Ventas
                 </a>
 
-                <a
-                    href="dashboard.html#seccion-pedidos"
-                    class="link-pedidos-sidebar"
-                >
+                <a href="dashboard.html#seccion-pedidos" class="link-pedidos-sidebar">
                     Pedidos por la Web
-
-                    <span
-                        class="badge-pendientes"
-                        id="contador-pendientes"
-                    >0</span>
+                    <span class="badge-pendientes" id="contador-pendientes">0</span>
                 </a>
 
                 <a href="historial.html">
@@ -251,16 +686,15 @@
                     Gestionar Carta
                 </a>
 
+                <a href="personal.html">
+                    Personal
+                </a>
+
                 <a href="Index.html">
                     Volver a la Web
                 </a>
 
-                <a
-                    href="#"
-                    id="btn-logout"
-                    onclick="window.dm.auth.logout(); return false;"
-                    style="color:#e94560;"
-                >
+                <a href="#" id="btn-logout" onclick="window.dm.auth.logout(); return false;" style="color:#e94560;">
                     &#x2192; Cerrar sesión
                 </a>
 
@@ -272,182 +706,410 @@
         <main class="main-content">
 
             <header class="header-dashboard">
-                <h1>Gestión de Platillos de la Carta</h1>
+                <div>
+                    <h1>Gestión de Carta y Catálogo</h1>
+                    <p style="color:#6c757d; font-size:0.9rem; margin-top:4px;">
+                        Administra productos, precios, categorías, variantes y fotografías almacenadas en Supabase Storage.
+                    </p>
+                </div>
             </header>
 
-            <section class="admin-cuerpo-pantalla">
+            <!-- Pestañas de Navegación -->
+            <nav class="pestanas-admin">
+                <button type="button" class="tab-btn activo" id="tab-btn-productos" onclick="window.dm.adminCarta.cambiarPestana('productos')">
+                    🍽️ Platillos y Productos
+                </button>
+                <button type="button" class="tab-btn" id="tab-btn-categorias" onclick="window.dm.adminCarta.cambiarPestana('categorias')">
+                    📁 Categorías de la Carta
+                </button>
+            </nav>
 
-                <!-- Formulario de productos -->
-                <div class="admin-formulario">
+            <!-- Notificación global -->
+            <div id="mensaje-admin-carta" class="mensaje-aviso" role="status" aria-live="polite"></div>
 
-                    <h3 id="titulo-formulario">
-                        Agregar Plato Nuevo
-                    </h3>
+            <!-- ========================================================= -->
+            <!-- PESTAÑA 1: PLATILLOS Y PRODUCTOS                          -->
+            <!-- ========================================================= -->
+            <div id="panel-productos" class="panel-pestana activo">
 
-                    <!-- Se guarda el UUID del producto al editar -->
-                    <input
-                        type="hidden"
-                        id="admin-indice"
-                        value=""
-                    >
+                <section class="admin-cuerpo-pantalla">
 
-                    <div class="admin-campo">
-                        <label for="admin-nombre">
-                            Nombre del Plato:
-                        </label>
+                    <!-- Formulario de Producto -->
+                    <div class="admin-formulario">
 
-                        <input
-                            type="text"
-                            id="admin-nombre"
-                            placeholder="Ej: Lomo Saltado"
-                            maxlength="100"
-                            required
-                        >
-                    </div>
+                        <h3 id="titulo-formulario" style="margin-bottom:15px; color:#1a1a2e;">
+                            Agregar Plato Nuevo
+                        </h3>
 
-                    <div class="admin-campo">
-                        <label for="admin-precio">
-                            Precio Base (S/):
-                        </label>
+                        <!-- ID oculto del producto a editar -->
+                        <input type="hidden" id="admin-indice" value="">
+                        <!-- Ruta / URL de la imagen actual del producto -->
+                        <input type="hidden" id="admin-imagen-actual" value="">
 
-                        <input
-                            type="number"
-                            id="admin-precio"
-                            placeholder="Ej: 18.00"
-                            step="0.01"
-                            min="0.01"
-                            required
-                        >
-                    </div>
+                        <div class="admin-campo">
+                            <label for="admin-nombre">Nombre del Plato: *</label>
+                            <input
+                                type="text"
+                                id="admin-nombre"
+                                placeholder="Ej: LOMO SALTADO CLÁSICO"
+                                maxlength="150"
+                                required
+                            >
+                        </div>
 
-                    <div class="admin-campo">
-                        <label for="admin-imagen">
-                            Nombre del archivo de Imagen:
-                        </label>
+                        <div class="admin-campo">
+                            <label for="admin-categoria">Categoría: *</label>
+                            <select id="admin-categoria" required>
+                                <option value="">Cargando categorías...</option>
+                            </select>
+                        </div>
 
-                        <input
-                            type="text"
-                            id="admin-imagen"
-                            placeholder="Ej: Lomo Saltado.png"
-                            required
-                        >
-                    </div>
+                        <div class="admin-campo">
+                            <label for="admin-precio">Precio Base (S/): *</label>
+                            <input
+                                type="number"
+                                id="admin-precio"
+                                placeholder="Ej: 18.00"
+                                step="0.01"
+                                min="0"
+                                required
+                            >
+                            <small>Para productos con variantes, este es el precio por defecto o porción estándar.</small>
+                        </div>
 
-                    <div class="admin-campo">
-                        <label for="admin-descripcion">
-                            Descripción corta:
-                        </label>
+                        <!-- Disponibilidad y Estado Activo -->
+                        <div class="fila-switches">
+                            <label class="switch-label">
+                                <input type="checkbox" id="admin-disponible" checked>
+                                <span>Disponible para pedidos hoy</span>
+                            </label>
 
-                        <textarea
-                            id="admin-descripcion"
-                            rows="3"
-                            placeholder="Descripción del plato..."
-                            required
-                        ></textarea>
-                    </div>
+                            <label class="switch-label">
+                                <input type="checkbox" id="admin-activo" checked>
+                                <span>Activo en la carta (vigente)</span>
+                            </label>
 
-                    <div class="admin-campo">
-                        <label for="admin-categoria">
-                            Categoría:
-                        </label>
+                            <label class="switch-label">
+                                <input type="checkbox" id="admin-tiene-variantes">
+                                <span>Tiene presentaciones / variantes (ej. 1/4, 1/2, Entero)</span>
+                            </label>
+                        </div>
 
-                        <!-- Las categorias se cargan desde Supabase -->
-                        <select id="admin-categoria" required>
-                            <option value="">
-                                Cargando categorías...
-                            </option>
-                        </select>
-                    </div>
+                        <!-- Sección de Fotografía -->
+                        <div class="seccion-foto">
+                            <label style="font-weight:700; font-size:0.88rem; display:block; margin-bottom:8px; color:#1a1a2e;">
+                                Fotografía del Producto:
+                            </label>
 
-                    <p style="
-                        font-size: 0.85rem;
-                        color: #666;
-                        margin-bottom: 15px;
-                        line-height: 1.5;
-                    ">
-                        Los productos con variantes pueden tener
-                        diferentes precios según su presentación.
-                        Modificar el precio base no cambia
-                        los precios de las variantes.
-                    </p>
+                            <div class="opciones-origen-foto">
+                                <label>
+                                    <input type="radio" name="origen-foto" id="radio-foto-archivo" value="archivo" checked>
+                                    Subir desde PC / Celular
+                                </label>
+                                <label>
+                                    <input type="radio" name="origen-foto" id="radio-foto-url" value="url">
+                                    Usar URL externa (HTTPS)
+                                </label>
+                            </div>
 
-                    <div class="admin-botones">
+                            <!-- Opción Archivo (Supabase Storage) -->
+                            <div id="caja-foto-archivo" class="admin-campo" style="margin-bottom:8px;">
+                                <input
+                                    type="file"
+                                    id="admin-archivo-foto"
+                                    accept="image/jpeg,image/png,image/webp"
+                                >
+                                <small>JPG, PNG o WebP (máx. 5 MB). Se subirá de forma segura a Supabase Storage.</small>
+                            </div>
 
-                        <button
-                            id="boton-guardar"
-                            class="btn-guardar"
-                            type="button"
-                        >
-                            Guardar Plato
-                        </button>
+                            <!-- Opción URL Externa -->
+                            <div id="caja-foto-url" class="admin-campo" style="display:none; margin-bottom:8px;">
+                                <input
+                                    type="url"
+                                    id="admin-url-foto"
+                                    placeholder="https://ejemplo.com/fotografia.webp"
+                                >
+                                <small>Enlace directo por HTTPS a la fotografía alojada externamente.</small>
+                            </div>
 
-                        <button
-                            id="boton-cancelar"
-                            class="btn-cancelar"
-                            type="button"
-                        >
-                            Cancelar Edición
-                        </button>
-
-                    </div>
-
-                </div>
-
-                <!-- Lista de productos -->
-                <div class="admin-lista">
-
-                    <h3>Platos Registrados Actuales</h3>
-
-                    <p style="
-                        color: #666;
-                        font-size: 0.85rem;
-                        margin: 10px 0 15px;
-                    ">
-                        Los productos se consultan directamente
-                        desde Supabase.
-                        Quitar un producto lo marca como
-                        no disponible, sin eliminar su historial.
-                    </p>
-
-                    <div
-                        class="tabla-scroll"
-                        style="max-height: 500px; overflow-y: auto;"
-                    >
-
-                        <table
-                            id="tabla-admin"
-                            class="tabla-ventas"
-                        >
-
-                            <thead>
-                                <tr>
-                                    <th>Nombre</th>
-                                    <th>Precio</th>
-                                    <th>Cat.</th>
-                                    <th>Acciones</th>
-                                </tr>
-                            </thead>
-
-                            <tbody id="cuerpo-tabla">
-
-                                <tr>
-                                    <td
-                                        colspan="4"
-                                        style="text-align:center;"
+                            <!-- Vista Previa de la Fotografía -->
+                            <div class="contenedor-preview-foto">
+                                <div class="preview-img-box">
+                                    <img
+                                        id="admin-foto-preview"
+                                        src="logo.png"
+                                        alt="Vista previa de foto"
+                                        onerror="this.onerror=null; this.src='logo.png';"
                                     >
-                                        Cargando productos desde Supabase...
-                                    </td>
-                                </tr>
+                                </div>
+                                <div class="preview-detalles">
+                                    <strong id="preview-nombre-archivo">Sin foto nueva seleccionada</strong>
+                                    <span id="preview-estado-foto" style="font-size:0.75rem; color:#6c757d;">Muestra la imagen actual o predeterminada.</span>
+                                    <button type="button" id="btn-deshacer-foto" class="btn-deshacer-foto" style="display:none;">
+                                        ✕ Deshacer cambio de foto
+                                    </button>
+                                </div>
+                            </div>
 
-                            </tbody>
+                            <div id="indicador-subiendo-foto" class="indicador-subiendo-foto">
+                                <div class="mini-spinner"></div>
+                                <span>Subiendo fotografía a Supabase Storage...</span>
+                            </div>
+                        </div>
 
-                        </table>
+                        <!-- Descripción -->
+                        <div class="admin-campo">
+                            <label for="admin-descripcion">Descripción corta: *</label>
+                            <textarea
+                                id="admin-descripcion"
+                                rows="3"
+                                placeholder="Describe los ingredientes principales o características del plato..."
+                                maxlength="500"
+                                required
+                            ></textarea>
+                        </div>
+
+                        <!-- Panel de Variantes del Producto -->
+                        <div id="seccion-variantes-admin" class="seccion-variantes-admin">
+                            <h4>Presentaciones / Variantes del Producto</h4>
+                            <p style="font-size:0.78rem; color:#666; margin-bottom:8px;">
+                                Define cada porción con su precio final en soles. No altera ventas anteriores.
+                            </p>
+
+                            <table class="tabla-variantes" id="tabla-variantes-admin">
+                                <thead>
+                                    <tr>
+                                        <th>Nombre</th>
+                                        <th>Valor</th>
+                                        <th>Precio</th>
+                                        <th>Estado</th>
+                                        <th>Acción</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cuerpo-tabla-variantes">
+                                    <tr>
+                                        <td colspan="5" style="text-align:center; color:#999;">
+                                            Guarda el producto para comenzar a agregarle variantes.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <!-- Formulario inline para agregar/editar variante -->
+                            <div class="form-mini-variante" id="form-mini-variante">
+                                <div>
+                                    <label style="font-size:0.75rem; font-weight:700;">Nombre presentación:</label>
+                                    <input type="text" id="var-nombre" placeholder="Ej: 1/4 de Pollo">
+                                </div>
+                                <div>
+                                    <label style="font-size:0.75rem; font-weight:700;">Valor corto:</label>
+                                    <input type="text" id="var-valor" placeholder="Ej: 1/4">
+                                </div>
+                                <div>
+                                    <label style="font-size:0.75rem; font-weight:700;">Precio (S/):</label>
+                                    <input type="number" id="var-precio" step="0.01" min="0" placeholder="15.00">
+                                </div>
+                                <div>
+                                    <label style="font-size:0.75rem; font-weight:700;">Orden:</label>
+                                    <input type="number" id="var-orden" value="1" min="0">
+                                </div>
+                                <div>
+                                    <button type="button" class="btn-mini-var" id="btn-guardar-variante">
+                                        + Agregar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Botones de Acción -->
+                        <div class="admin-botones">
+                            <button id="boton-guardar" class="btn-guardar" type="button">
+                                Guardar Plato
+                            </button>
+
+                            <button id="boton-cancelar" class="btn-cancelar" type="button">
+                                Cancelar
+                            </button>
+                        </div>
 
                     </div>
 
-                </div>
+                    <!-- Lista de Productos -->
+                    <div class="admin-lista">
 
-            </section>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+                            <div>
+                                <h3 style="color:#1a1a2e;">Platos Registrados en la Carta</h3>
+                                <p style="color:#6c757d; font-size:0.84rem; margin-top:2px;">
+                                    Consulta en tiempo real desde Supabase PostgreSQL.
+                                </p>
+                            </div>
+                            <span id="contador-productos-total" style="font-size:0.85rem; font-weight:700; color:#495057;">
+                                Cargando...
+                            </span>
+                        </div>
+
+                        <!-- Barra de Búsqueda y Filtros -->
+                        <div class="barra-filtros-admin">
+                            <div class="grupo-busqueda">
+                                <input
+                                    type="text"
+                                    id="filtro-busqueda-producto"
+                                    placeholder="🔍 Buscar plato por nombre o descripción..."
+                                >
+                            </div>
+
+                            <div class="grupo-selectores">
+                                <select id="filtro-categoria-producto">
+                                    <option value="">Todas las categorías</option>
+                                </select>
+
+                                <select id="filtro-estado-producto">
+                                    <option value="todos">Todos los estados</option>
+                                    <option value="disponibles">Solo Disponibles</option>
+                                    <option value="agotados">Solo Agotados</option>
+                                    <option value="inactivos">Solo Inactivos (carta)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Tabla de productos -->
+                        <div class="tabla-scroll" style="max-height: 650px; overflow-y: auto;">
+                            <table id="tabla-admin" class="tabla-admin">
+                                <thead>
+                                    <tr>
+                                        <th style="width:50px;">Foto</th>
+                                        <th>Nombre y Detalle</th>
+                                        <th>Categoría</th>
+                                        <th>Precio</th>
+                                        <th>Disponibilidad</th>
+                                        <th>Estado Carta</th>
+                                        <th style="text-align:right;">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cuerpo-tabla">
+                                    <tr>
+                                        <td colspan="7" style="text-align:center; padding:30px; color:#6c757d;">
+                                            Cargando productos desde Supabase...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+            <!-- ========================================================= -->
+            <!-- PESTAÑA 2: GESTIÓN DE CATEGORÍAS                          -->
+            <!-- ========================================================= -->
+            <div id="panel-categorias" class="panel-pestana">
+
+                <section class="admin-cuerpo-pantalla">
+
+                    <!-- Formulario de Categoría -->
+                    <div class="admin-formulario">
+
+                        <h3 id="titulo-form-categoria" style="margin-bottom:15px; color:#1a1a2e;">
+                            Agregar Nueva Categoría
+                        </h3>
+
+                        <input type="hidden" id="cat-indice" value="">
+
+                        <div class="admin-campo">
+                            <label for="cat-nombre">Nombre de la Categoría: *</label>
+                            <input
+                                type="text"
+                                id="cat-nombre"
+                                placeholder="Ej: COMBOS FAMILIARES"
+                                maxlength="100"
+                                required
+                            >
+                        </div>
+
+                        <div class="admin-campo">
+                            <label for="cat-slug">Identificador (slug único): *</label>
+                            <input
+                                type="text"
+                                id="cat-slug"
+                                placeholder="Ej: combos-familiares"
+                                maxlength="50"
+                                required
+                            >
+                            <small>Identificador en minúsculas sin espacios para URL y ordenamiento.</small>
+                        </div>
+
+                        <div class="admin-campo">
+                            <label for="cat-orden">Orden de Presentación:</label>
+                            <input
+                                type="number"
+                                id="cat-orden"
+                                value="1"
+                                min="0"
+                                step="1"
+                            >
+                            <small>Define la posición en que aparecerá en la carta (menor número = primero).</small>
+                        </div>
+
+                        <div class="fila-switches">
+                            <label class="switch-label">
+                                <input type="checkbox" id="cat-activo" checked>
+                                <span>Categoría activa en la carta pública</span>
+                            </label>
+                        </div>
+
+                        <div class="admin-botones">
+                            <button id="cat-btn-guardar" class="btn-guardar" type="button">
+                                Guardar Categoría
+                            </button>
+
+                            <button id="cat-btn-cancelar" class="btn-cancelar" type="button">
+                                Cancelar
+                            </button>
+                        </div>
+
+                    </div>
+
+                    <!-- Tabla de Categorías -->
+                    <div class="admin-lista">
+
+                        <div style="margin-bottom:15px;">
+                            <h3 style="color:#1a1a2e;">Categorías Registradas</h3>
+                            <p style="color:#6c757d; font-size:0.84rem; margin-top:2px;">
+                                Las categorías agrupan los platos en la carta y pedidos web. No se pueden eliminar si tienen platos asociados.
+                            </p>
+                        </div>
+
+                        <div class="tabla-scroll">
+                            <table class="tabla-admin" id="tabla-categorias-admin">
+                                <thead>
+                                    <tr>
+                                        <th>Nombre</th>
+                                        <th>Slug</th>
+                                        <th>Orden</th>
+                                        <th>Platos Asignados</th>
+                                        <th>Estado</th>
+                                        <th style="text-align:right;">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cuerpo-tabla-categorias">
+                                    <tr>
+                                        <td colspan="6" style="text-align:center; padding:20px; color:#6c757d;">
+                                            Cargando categorías...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+
+                </section>
+
+            </div>
 
         </main>
 
@@ -456,13 +1118,13 @@
     <!-- Cliente Supabase -->
     <script src="js/supabase-client.js"></script>
 
-    <!-- Autenticacion -->
+    <!-- Autenticación y Verificación de Permisos -->
     <script src="js/auth.js"></script>
 
-    <!-- Servicio de productos -->
+    <!-- Servicio de Productos, Categorías, Variantes y Storage -->
     <script src="js/productos-service.js"></script>
 
-    <!-- Administracion conectada a Supabase -->
+    <!-- Lógica del Panel de Administración de Carta -->
     <script src="js/admin-carta-supabase.js"></script>
 
 </body>

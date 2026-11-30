@@ -66,18 +66,25 @@
 
             <div class="logo-sidebar">
                 <img src="logo.png" alt="D'Monster" width="60">
-                <h2>Admin</h2>
+                <h2 id="sidebar-rol-nombre">Panel</h2>
+                <p id="sidebar-rol-badge" style="font-size:0.7rem; color:#e94560; margin-top:2px;"></p>
             </div>
 
             <nav class="nav-sidebar">
 
-                <a href="dashboard.html">
-                    Resumen de Ventas
+                <a
+                    href="dashboard.html"
+                    id="enlace-dashboard"
+                >
+                    <span id="texto-enlace-dashboard">
+                        Resumen de Ventas
+                    </span>
                 </a>
 
                 <a
                     href="dashboard.html#seccion-pedidos"
-                    class="link-pedidos-sidebar"
+                    class="link-pedidos-sidebar oculto-por-rol"
+                    id="enlace-pedidos"
                 >
                     Pedidos por la Web
                     <span
@@ -86,12 +93,28 @@
                     >0</span>
                 </a>
 
-                <a href="historial.html" class="activo">
+                <a
+                    href="historial.html"
+                    class="activo"
+                    id="enlace-historial"
+                >
                     Historial de Ventas
                 </a>
 
-                <a href="gestionar-carta.html">
+                <a
+                    href="gestionar-carta.html"
+                    class="oculto-por-rol"
+                    id="enlace-carta"
+                >
                     Gestionar Carta
+                </a>
+
+                <a
+                    href="personal.html"
+                    class="oculto-por-rol"
+                    id="enlace-personal"
+                >
+                    Gestión de Personal
                 </a>
 
                 <a href="Index.html">
@@ -100,8 +123,9 @@
 
                 <a
                     href="#"
+                    id="btn-logout"
                     onclick="window.dm.auth.logout(); return false;"
-                    style="color:#e94560;"
+                    style="color:#e94560; margin-top:auto;"
                 >
                     &#x2192; Cerrar sesión
                 </a>

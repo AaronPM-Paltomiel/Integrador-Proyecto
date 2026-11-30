@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Personal - D'Monster</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f5f9;
+            color: #1a1a2e;
+        }
+
+        header {
+            background: #1a1a2e;
+            color: white;
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 23px;
+        }
+
+        header a {
+            color: white;
+            text-decoration: none;
+            background: #e94560;
+            padding: 11px 16px;
+            border-radius: 7px;
+        }
+
+        main {
+            max-width: 1150px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .tarjeta {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+        }
+
+        h2 {
+            margin-top: 0;
+            font-size: 21px;
+        }
+
+        .descripcion {
+            color: #666;
+            line-height: 1.5;
+        }
+
+        .formulario {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0,1fr));
+            gap: 18px;
+            margin-top: 20px;
+        }
+
+        .campo {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .campo label {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            font-size: 14px;
+        }
+
+        input:focus, select:focus {
+            outline: 2px solid #e94560;
+            border-color: transparent;
+        }
+
+        button {
+            border: 0;
+            padding: 11px 16px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-guardar {
+            background: #e94560;
+            color: white;
+        }
+
+        .btn-actualizar {
+            background: #1a1a2e;
+            color: white;
+        }
+
+        .btn-desactivar {
+            background: #dc3545;
+            color: white;
+            font-size: 12px;
+        }
+
+        .acciones {
+            grid-column: 1 / -1;
+        }
+
+        .encabezado-tabla {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+
+        .tabla-contenedor {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 720px;
+        }
+
+        th, td {
+            padding: 13px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+            font-size: 13px;
+        }
+
+        th {
+            background: #f2f3f7;
+        }
+
+        .etiqueta {
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .activo {
+            background: #d8f5e0;
+            color: #177a35;
+        }
+
+        .inactivo {
+            background: #ffe1e5;
+            color: #b52439;
+        }
+
+        .mensaje {
+            display: none;
+            padding: 14px;
+            border-radius: 7px;
+            margin-bottom: 20px;
+        }
+
+        .mensaje.exito {
+            display: block;
+            background: #e4f7e8;
+            color: #16652d;
+        }
+
+        .mensaje.error {
+            display: block;
+            background: #ffe6e9;
+            color: #a52235;
+        }
+
+        body.auth-pendiente main {
+            visibility: hidden;
+        }
+
+        @media (max-width: 650px) {
+            .formulario {
+                grid-template-columns: 1fr;
+            }
+
+            header {
+                padding: 18px;
+            }
+
+            main {
+                margin: 15px auto;
+            }
+        }
+    </style>
+</head>
+
+<body class="auth-pendiente">
+
+    <header>
+        <h1>D'MONSTER | Gestión de Personal</h1>
+        <a href="dashboard.html">Volver al Dashboard</a>
+    </header>
+
+    <main>
+        <div id="mensaje" class="mensaje" role="status"></div>
+
+        <section class="tarjeta">
+            <h2>Crear nuevo trabajador</h2>
+
+            <p class="descripcion">
+                Crea una cuenta en Supabase Authentication y asígnale su rol laboral de forma automática.
+                El UUID se generará en el servidor y el trabajador recibirá una invitación para configurar su contraseña.
+            </p>
+
+            <form id="form-crear-trabajador" class="formulario">
+                <div class="campo">
+                    <label for="nuevo-nombre">Nombre completo</label>
+                    <input
+                        type="text"
+                        id="nuevo-nombre"
+                        placeholder="Ej: Juan Pérez Morales"
+                        maxlength="100"
+                        required
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="nuevo-email">Correo electrónico</label>
+                    <input
+                        type="email"
+                        id="nuevo-email"
+                        placeholder="trabajador@dmonster.pe"
+                        maxlength="150"
+                        required
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="nuevo-rol">Rol laboral</label>
+                    <select id="nuevo-rol" required>
+                        <option value="cajero">Cajero</option>
+                        <option value="cocina">Cocina</option>
+                        <option value="supervisor">Supervisor</option>
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="nuevo-turno">Turno de trabajo</label>
+                    <select id="nuevo-turno" required>
+                        <option value="manana">Mañana</option>
+                        <option value="tarde">Tarde</option>
+                        <option value="noche">Noche</option>
+                    </select>
+                </div>
+
+                <div class="acciones">
+                    <button
+                        type="submit"
+                        id="btn-crear-trabajador"
+                        class="btn-guardar"
+                    >
+                        Crear trabajador
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section class="tarjeta">
+            <h2>Asignar o modificar trabajador</h2>
+
+            <p class="descripcion">
+                Asigna un rol laboral a una cuenta existente
+                en Supabase Auth. Si el usuario ya tiene un
+                perfil, se actualizarán sus datos.
+            </p>
+
+            <form id="form-personal" class="formulario">
+
+                <div class="campo">
+                    <label for="usuario-id">UUID del usuario</label>
+                    <input
+                        type="text"
+                        id="usuario-id"
+                        placeholder="UUID de Supabase Auth"
+                        required
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="nombre">Nombre del trabajador</label>
+                    <input
+                        type="text"
+                        id="nombre"
+                        placeholder="Nombre completo"
+                        maxlength="100"
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="rol">Rol laboral</label>
+                    <select id="rol" required>
+                        <option value="cajero">Cajero</option>
+                        <option value="cocina">Cocina</option>
+                        <option value="supervisor">Supervisor</option>
+                        <option value="admin">Administrador</option>
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="turno">Turno de trabajo</label>
+                    <select id="turno" required>
+                        <option value="manana">Mañana</option>
+                        <option value="tarde">Tarde</option>
+                        <option value="noche">Noche</option>
+                    </select>
+                </div>
+
+                <div class="acciones">
+                    <button
+                        type="submit"
+                        id="btn-guardar"
+                        class="btn-guardar"
+                    >
+                        Guardar trabajador
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section class="tarjeta">
+
+            <div class="encabezado-tabla">
+                <h2>Trabajadores registrados</h2>
+
+                <button
+                    type="button"
+                    id="btn-actualizar"
+                    class="btn-actualizar"
+                >
+                    Actualizar lista
+                </button>
+            </div>
+
+            <div class="tabla-contenedor">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Rol</th>
+                            <th>Turno</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="tabla-personal">
+                        <tr>
+                            <td colspan="5">
+                                Cargando trabajadores...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Módulos del proyecto -->
+    <script src="js/supabase-client.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/personal-service.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async function () {
+
+            const mensaje = document.getElementById('mensaje');
+            const formulario = document.getElementById('form-personal');
+            const tabla = document.getElementById('tabla-personal');
+            const btnGuardar = document.getElementById('btn-guardar');
+            const btnActualizar = document.getElementById('btn-actualizar');
+
+            let miUsuarioId = null;
+
+            // Mostrar mensajes
+            function mostrarMensaje(texto, error = false) {
+                mensaje.textContent = texto;
+                mensaje.className = 'mensaje ' +
+                    (error ? 'error' : 'exito');
+            }
+
+            // Crear celdas de texto de forma segura
+            function celda(texto) {
+                const td = document.createElement('td');
+                td.textContent = String(texto ?? '-');
+                return td;
+            }
+
+            // Validar UUID
+            function uuidValido(valor) {
+                return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);
+            }
+
+            // Verificar módulos
+            if (
+                !window.dm?.supabase ||
+                !window.dm?.auth ||
+                !window.dm?.personal
+            ) {
+                mostrarMensaje(
+                    'No se pudieron cargar los módulos de Supabase.',
+                    true
+                );
+                document.body.classList.remove('auth-pendiente');
+                return;
+            }
+
+            // Solo permitir administradores
+            const autorizado = await window.dm.auth.protegerPagina('admin');
+
+            if (!autorizado) {
+                return;
+            }
+
+            const perfil = await window.dm.auth.obtenerPerfil(true);
+
+            if (!perfil || perfil.rol !== 'admin' || perfil.activo !== true) {
+                window.location.replace('dashboard.html');
+                return;
+            }
+
+            miUsuarioId = perfil.id;
+
+            document.body.classList.remove('auth-pendiente');
+
+            // Cargar trabajadores
+            async function cargarPersonal() {
+                btnActualizar.disabled = true;
+
+                try {
+                    const resultado =
+                        await window.dm.personal.listarPersonal();
+
+                    if (resultado.error) {
+                        mostrarMensaje(resultado.error, true);
+                        return;
+                    }
+
+                    tabla.replaceChildren();
+
+                    const trabajadores = resultado.data || [];
+
+                    if (trabajadores.length === 0) {
+                        const fila = document.createElement('tr');
+                        const campo = celda('No hay trabajadores registrados.');
+                        campo.colSpan = 5;
+                        fila.appendChild(campo);
+                        tabla.appendChild(fila);
+                        return;
+                    }
+
+                    trabajadores.forEach(function (trabajador) {
+                        const fila = document.createElement('tr');
+
+                        fila.appendChild(
+                            celda(trabajador.nombre || '(sin nombre)')
+                        );
+
+                        fila.appendChild(celda(trabajador.rol));
+                        fila.appendChild(celda(trabajador.turno));
+
+                        const estado = document.createElement('td');
+                        const etiqueta = document.createElement('span');
+
+                        etiqueta.className =
+                            'etiqueta ' +
+                            (trabajador.activo ? 'activo' : 'inactivo');
+
+                        etiqueta.textContent =
+                            trabajador.activo ? 'Activo' : 'Inactivo';
+
+                        estado.appendChild(etiqueta);
+                        fila.appendChild(estado);
+
+                        const acciones = document.createElement('td');
+
+                        // Botón para editar el trabajador
+                        const editar = document.createElement('button');
+                        editar.type = 'button';
+                        editar.textContent = 'Editar';
+                        editar.className = 'btn-actualizar';
+                        editar.style.marginRight = '6px';
+
+                        editar.addEventListener('click', function () {
+                            document.getElementById('usuario-id').value =
+                                trabajador.id;
+
+                            document.getElementById('nombre').value =
+                                trabajador.nombre === '(sin nombre)'
+                                    ? ''
+                                    : (trabajador.nombre || '');
+
+                            document.getElementById('rol').value =
+                                trabajador.rol;
+
+                            document.getElementById('turno').value =
+                                trabajador.turno || 'manana';
+
+                            formulario.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'start'
+                            });
+                        });
+
+                        acciones.appendChild(editar);
+
+                        // No permitir desactivarse a sí mismo
+                        if (
+                            trabajador.activo &&
+                            trabajador.id !== miUsuarioId
+                        ) {
+                            const desactivar =
+                                document.createElement('button');
+
+                            desactivar.type = 'button';
+                            desactivar.textContent = 'Desactivar';
+                            desactivar.className = 'btn-desactivar';
+
+                            desactivar.addEventListener(
+                                'click',
+                                async function () {
+                                    const confirmar = confirm(
+                                        '¿Desactivar a ' +
+                                        (trabajador.nombre || 'este usuario') +
+                                        '?'
+                                    );
+
+                                    if (!confirmar) return;
+
+                                    desactivar.disabled = true;
+
+                                    try {
+                                        const respuesta =
+                                            await window.dm.personal
+                                                .desactivarUsuario(trabajador.id);
+
+                                        if (
+                                            respuesta.error ||
+                                            !respuesta.data?.exito
+                                        ) {
+                                            mostrarMensaje(
+                                                respuesta.error ||
+                                                'No se pudo desactivar.',
+                                                true
+                                            );
+                                            return;
+                                        }
+
+                                        mostrarMensaje(
+                                            'Trabajador desactivado correctamente.'
+                                        );
+
+                                        await cargarPersonal();
+
+                                    } catch (error) {
+                                        console.error(error);
+                                        mostrarMensaje(
+                                            'No se pudo confirmar la operación. ' +
+                                            'Actualiza la lista antes de reintentar.',
+                                            true
+                                        );
+                                    } finally {
+                                        desactivar.disabled = false;
+                                    }
+                                }
+                            );
+
+                            acciones.appendChild(desactivar);
+                        }
+
+                        fila.appendChild(acciones);
+                        tabla.appendChild(fila);
+                    });
+
+                } catch (error) {
+                    console.error(error);
+                    mostrarMensaje(
+                        'Ocurrió un error al cargar el personal.',
+                        true
+                    );
+
+                } finally {
+                    btnActualizar.disabled = false;
+                }
+            }
+
+            // Guardar rol y turno
+            formulario.addEventListener('submit', async function (e) {
+                e.preventDefault();
+
+                const usuarioId =
+                    document.getElementById('usuario-id').value.trim();
+
+                const nombre =
+                    document.getElementById('nombre').value.trim();
+
+                const rol =
+                    document.getElementById('rol').value;
+
+                const turno =
+                    document.getElementById('turno').value;
+
+                if (!uuidValido(usuarioId)) {
+                    mostrarMensaje(
+                        'Ingresa un UUID de usuario válido.',
+                        true
+                    );
+                    return;
+                }
+
+                // Evitar cambios del propio rol desde esta interfaz
+                if (usuarioId === miUsuarioId && rol !== 'admin') {
+                    mostrarMensaje(
+                        'No puedes cambiar tu propio rol.',
+                        true
+                    );
+                    return;
+                }
+
+                btnGuardar.disabled = true;
+
+                try {
+                    const respuesta =
+                        await window.dm.personal.asignarRol(
+                            usuarioId,
+                            rol,
+                            nombre || null,
+                            turno
+                        );
+
+                    if (
+                        respuesta.error ||
+                        !respuesta.data?.exito
+                    ) {
+                        mostrarMensaje(
+                            respuesta.error ||
+                            'No se pudo guardar el trabajador.',
+                            true
+                        );
+                        return;
+                    }
+
+                    mostrarMensaje(
+                        'Trabajador guardado correctamente.'
+                    );
+
+                    formulario.reset();
+
+                    await cargarPersonal();
+
+                } catch (error) {
+                    console.error(error);
+                    mostrarMensaje(
+                        'No se pudo confirmar el cambio. ' +
+                        'Actualiza la lista antes de reintentar.',
+                        true
+                    );
+
+                } finally {
+                    btnGuardar.disabled = false;
+                }
+            });
+
+            // Crear nuevo trabajador mediante Supabase Edge Function
+            const formCrear = document.getElementById('form-crear-trabajador');
+            const btnCrear = document.getElementById('btn-crear-trabajador');
+            let creandoTrabajador = false;
+
+            if (formCrear) {
+                formCrear.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+
+                    if (creandoTrabajador) return;
+
+                    const nombre = document.getElementById('nuevo-nombre').value.trim();
+                    const email = document.getElementById('nuevo-email').value.trim().toLowerCase();
+                    const rol = document.getElementById('nuevo-rol').value;
+                    const turno = document.getElementById('nuevo-turno').value;
+
+                    if (!nombre || nombre.length < 2) {
+                        mostrarMensaje('Ingresa un nombre completo válido.', true);
+                        return;
+                    }
+
+                    const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                    if (!regexEmail.test(email)) {
+                        mostrarMensaje('Ingresa un correo electrónico con formato válido.', true);
+                        return;
+                    }
+
+                    if (rol === 'admin') {
+                        mostrarMensaje('No está permitido crear administradores desde este formulario.', true);
+                        return;
+                    }
+
+                    creandoTrabajador = true;
+                    btnCrear.disabled = true;
+                    const textoOriginal = btnCrear.textContent;
+                    btnCrear.textContent = '⏳ Creando trabajador...';
+
+                    try {
+                        const respuesta = await window.dm.personal.crearTrabajador({
+                            nombre,
+                            email,
+                            rol,
+                            turno
+                        });
+
+                        if (respuesta.error) {
+                            mostrarMensaje(respuesta.error, true);
+
+                            // Si la cuenta existe en Auth pero faltó el perfil, facilitar reconciliación
+                            if (respuesta.usuario_id) {
+                                document.getElementById('usuario-id').value = respuesta.usuario_id;
+                                document.getElementById('nombre').value = nombre;
+                                document.getElementById('rol').value = rol;
+                                document.getElementById('turno').value = turno;
+                                const formAsignar = document.getElementById('form-personal');
+                                if (formAsignar) {
+                                    formAsignar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                }
+                            }
+                            return;
+                        }
+
+                        mostrarMensaje(
+                            'Trabajador «' + nombre + '» creado exitosamente con rol ' + rol + '.'
+                        );
+
+                        formCrear.reset();
+                        await cargarPersonal();
+
+                    } catch (error) {
+                        console.error('Error al crear trabajador:', error);
+                        mostrarMensaje('No se pudo completar la creación del trabajador.', true);
+                    } finally {
+                        creandoTrabajador = false;
+                        btnCrear.disabled = false;
+                        btnCrear.textContent = textoOriginal;
+                    }
+                });
+            }
+
+            btnActualizar.addEventListener('click', cargarPersonal);
+
+            await cargarPersonal();
+        });
+    </script>
+
+</body>
+</html>
