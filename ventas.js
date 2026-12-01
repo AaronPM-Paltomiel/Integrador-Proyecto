@@ -5,9 +5,631 @@ var graficoVentas = null;
 var filtroPedidosActivo = 'todos';
 var registrandoVentaPOS = false;
 
-// Control de ventas pendientes para evitar duplicados
-var claveVentaPendiente = null;
-var firmaVentaPendiente = null;
+// ============================================================================
+// GESTIÓN ROBUSTA DE IDEMPOTENCIA, EXCLUSIÓN MUTUA Y PERSISTENCIA (ETAPA 1)
+// ============================================================================
+
+// Identificador único de pestaña en sessionStorage
+var POS_TAB_ID = (function () {
+    try {
+        let id = sessionStorage.getItem('dm_pos_tab_id');
+        if (!id) {
+            id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : ('tab-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10));
+            sessionStorage.setItem('dm_pos_tab_id', id);
+        }
+        return id;
+    } catch (e) {
+        return 'tab-' + Date.now();
+    }
+})();
+
+// Obtener identificador del entorno Supabase distinguiendo host y puerto
+function obtenerEntornoSupabase() {
+    const url = window.dm?.supabase?.supabaseUrl;
+    if (!url || typeof url !== 'string' || !url.trim()) {
+        return null;
+    }
+    try {
+        const parsed = new URL(url);
+        if (!parsed.hostname) return null;
+        const hostPart = parsed.hostname.replace(/[^a-zA-Z0-9]/g, '_');
+        const portPart = parsed.port ? ('_' + parsed.port) : '';
+        return (hostPart + portPart).toLowerCase();
+    } catch (e) {
+        return null;
+    }
+}
+
+// Claves de versiones anteriores para compatibilidad sin pérdida de datos
+function obtenerClavesStorageLegacy(usuarioId, envActual) {
+    const uid = String(usuarioId).trim();
+    const envHostSolo = envActual ? envActual.split('_')[0] : '';
+    return [
+        'dm_pos_op_pendiente_' + envActual + '_' + uid,
+        'dm_pos_operacion_default_' + uid,
+        'dm_pos_op_pendiente_default_' + uid,
+        'dm_pos_operacion_' + envHostSolo + '_' + uid,
+        'dm_pos_op_pendiente_' + envHostSolo + '_' + uid
+    ].filter((k, idx, arr) => arr.indexOf(k) === idx);
+}
+
+// Clave única en localStorage asociada al entorno y al usuario autenticado
+function obtenerClaveStorageIdempotencia(usuarioId) {
+    if (!usuarioId) return null;
+    const env = obtenerEntornoSupabase();
+    if (!env) return null;
+    return 'dm_pos_operacion_' + env + '_' + String(usuarioId).trim();
+}
+
+// Nombre del bloqueo exclusivo para Web Locks API
+function obtenerNombreBloqueoPOS(usuarioId) {
+    if (!usuarioId) return null;
+    const env = obtenerEntornoSupabase();
+    if (!env) return null;
+    return 'dm_pos_lock_' + env + '_' + String(usuarioId).trim();
+}
+
+// Mecanismo de exclusión mutua atómica exclusivo mediante Web Locks API
+async function ejecutarConBloqueoPOS(usuarioId, operacionCallback) {
+    if (!usuarioId) {
+        throw new Error('Se requiere un identificador de usuario válido para adquirir el bloqueo POS.');
+    }
+
+    const env = obtenerEntornoSupabase();
+    if (!env) {
+        const msg = 'Configuración de Supabase no válida o ausente. No se puede adquirir el bloqueo del terminal.';
+        mostrarAviso(msg, true);
+        throw new Error(msg);
+    }
+
+    // Comprobar soporte nativo de Web Locks API y contexto seguro (HTTPS / localhost)
+    const soporteWebLocks = typeof navigator !== 'undefined' &&
+        navigator.locks &&
+        typeof navigator.locks.request === 'function' &&
+        (typeof window === 'undefined' || window.isSecureContext !== false);
+
+    if (!soporteWebLocks) {
+        const msg = 'El navegador no admite Web Locks API o no se encuentra en un contexto seguro (HTTPS / localhost). ' +
+            'Por seguridad contable para evitar ventas simultáneas duplicadas, se ha bloqueado el registro de ventas en este terminal.';
+        console.error(msg);
+        mostrarAviso(msg, true);
+        throw new Error(msg);
+    }
+
+    const lockName = obtenerNombreBloqueoPOS(usuarioId);
+    return await navigator.locks.request(lockName, { mode: 'exclusive' }, async (lock) => {
+        return await operacionCallback();
+    });
+}
+
+// Guardar operación en localStorage con verificación de lectura (readback)
+function guardarOperacionPersistente(operacion) {
+    if (!operacion || !operacion.usuario_id) return false;
+    const storageKey = obtenerClaveStorageIdempotencia(operacion.usuario_id);
+    if (!storageKey) return false;
+
+    try {
+        const serializado = JSON.stringify(operacion);
+        localStorage.setItem(storageKey, serializado);
+        const verificacion = localStorage.getItem(storageKey);
+        return verificacion === serializado;
+    } catch (err) {
+        console.error('Error al persistir operacion en localStorage:', err);
+        return false;
+    }
+}
+
+// Obtener estado detallado del almacenamiento persistente distinguiendo las 4 condiciones
+function obtenerEstadoOperacionPersistida(usuarioId) {
+    if (!usuarioId) return { estado: 'sin_operacion' };
+
+    const env = obtenerEntornoSupabase();
+    if (!env) {
+        return { estado: 'error_entorno', mensaje: 'Configuración de Supabase no válida o ausente' };
+    }
+
+    const storageKey = obtenerClaveStorageIdempotencia(usuarioId);
+    let raw = null;
+    let claveOrigen = storageKey;
+
+    try {
+        raw = localStorage.getItem(storageKey);
+
+        // Si no se encontró en la clave actual, buscar claves de versiones anteriores
+        if (!raw) {
+            const clavesLegacy = obtenerClavesStorageLegacy(usuarioId, env);
+            for (const k of clavesLegacy) {
+                const val = localStorage.getItem(k);
+                if (val) {
+                    raw = val;
+                    claveOrigen = k;
+                    break;
+                }
+            }
+        }
+    } catch (e) {
+        return {
+            estado: 'error_almacenamiento',
+            error: e?.message || 'Error de lectura en localStorage',
+            storageKey: storageKey
+        };
+    }
+
+    if (!raw) {
+        return { estado: 'sin_operacion' };
+    }
+
+    let op = null;
+    try {
+        op = JSON.parse(raw);
+    } catch (eParse) {
+        return {
+            estado: 'datos_corruptos',
+            error: 'Formato JSON no válido en almacenamiento',
+            raw: raw,
+            storageKey: claveOrigen
+        };
+    }
+
+    // Validar estructura y consistencia
+    if (
+        !op ||
+        typeof op !== 'object' ||
+        !op.clave_idempotencia ||
+        typeof op.clave_idempotencia !== 'string' ||
+        !op.usuario_id ||
+        !op.firma_operacion
+    ) {
+        return {
+            estado: 'datos_corruptos',
+            error: 'Estructura de datos incompleta o inconsistente',
+            op: op,
+            raw: raw,
+            storageKey: claveOrigen
+        };
+    }
+
+    // Validar pertenencia al usuario actual
+    if (String(op.usuario_id).trim() !== String(usuarioId).trim()) {
+        return {
+            estado: 'usuario_invalido',
+            error: 'La operación almacenada pertenece a otro usuario',
+            op: op,
+            storageKey: claveOrigen
+        };
+    }
+
+    // Validar pertenencia al entorno actual
+    if (op.entorno_id && op.entorno_id !== env) {
+        return {
+            estado: 'entorno_invalido',
+            error: 'La operación almacenada pertenece a otro entorno de Supabase',
+            op: op,
+            storageKey: claveOrigen
+        };
+    }
+
+    // Si provino de una clave legacy, migrarla a la clave actual
+    if (claveOrigen !== storageKey) {
+        try {
+            op.entorno_id = env;
+            localStorage.setItem(storageKey, JSON.stringify(op));
+            localStorage.removeItem(claveOrigen);
+        } catch (eMigrate) {
+            console.warn('No se pudo migrar la clave legacy de almacenamiento:', eMigrate);
+        }
+    }
+
+    return {
+        estado: 'valida',
+        op: op
+    };
+}
+
+// Helper para compatibilidad: retorna el objeto op si es válido, o null si no hay operación
+function obtenerOperacionPersistida(usuarioId) {
+    const res = obtenerEstadoOperacionPersistida(usuarioId);
+    return res.estado === 'valida' ? res.op : null;
+}
+
+// Limpiar operación persistida ÚNICAMENTE si coincide con la clave esperada
+function limpiarOperacionPersistida(usuarioId, claveEsperada) {
+    if (!usuarioId) return;
+    const storageKey = obtenerClaveStorageIdempotencia(usuarioId);
+    if (!storageKey) return;
+
+    try {
+        if (claveEsperada) {
+            const raw = localStorage.getItem(storageKey);
+            if (raw) {
+                const op = JSON.parse(raw);
+                if (op && op.clave_idempotencia !== claveEsperada) {
+                    console.warn(
+                        'D\'Monster POS: Se impidió eliminar una operación en almacenamiento porque su clave no coincide con la confirmada.',
+                        { esperada: claveEsperada, actual: op?.clave_idempotencia }
+                    );
+                    return;
+                }
+            }
+        }
+        localStorage.removeItem(storageKey);
+    } catch (err) {
+        console.error('Error al limpiar operacion en localStorage:', err);
+    }
+}
+
+// Verificar si el carrito actual coincide con los items de una operación
+function carritoCorrespondeAOperacion(carritoActual, itemsOperacion) {
+    if (!carritoActual || !itemsOperacion) return false;
+    if (carritoActual.length !== itemsOperacion.length) return false;
+
+    for (let i = 0; i < itemsOperacion.length; i++) {
+        const itOp = itemsOperacion[i];
+        const itCar = carritoActual[i];
+        if (
+            String(itCar.producto_id) !== String(itOp.producto_id) ||
+            String(itCar.variante_id || '') !== String(itOp.variante_id || '') ||
+            Number(itCar.cantidad) !== Number(itOp.cantidad)
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Clasificar respuestas y errores de la RPC para distinguir definitivos de inciertos
+function clasificarErrorVenta(resultado) {
+    const errStr = String(resultado?.error || resultado?.data?.error || '').trim();
+    const errLower = errStr.toLowerCase();
+
+    // 1. Conflicto de idempotencia
+    if (errLower.includes('conflicto de idempotencia') || errLower.includes('firma')) {
+        return {
+            tipo: 'conflicto_idempotencia',
+            esDefinitivo: false,
+            mensaje: errStr || 'Conflicto de idempotencia detectado en el servidor'
+        };
+    }
+
+    // 2. Errores definitivos de validación o autorización del backend
+    if (
+        errLower.includes('acceso denegado') ||
+        errLower.includes('no autorizado') ||
+        errLower.includes('stock insuficiente') ||
+        errLower.includes('producto no encontrado') ||
+        errLower.includes('producto inactivo') ||
+        errLower.includes('la cantidad') ||
+        errLower.includes('metodo de pago') ||
+        errLower.includes('no es valido') ||
+        errLower.includes('items vacios') ||
+        errLower.includes('no pertenece al producto')
+    ) {
+        return {
+            tipo: 'error_validacion_servidor',
+            esDefinitivo: true,
+            mensaje: errStr
+        };
+    }
+
+    // 3. Errores de transporte, timeout o resultado incierto
+    return {
+        tipo: 'error_incierto',
+        esDefinitivo: false,
+        mensaje: errStr || 'Error de red o respuesta incierta'
+    };
+}
+
+// Función unificada de finalización interna de ventas confirmadas (se ejecuta bajo bloqueo)
+async function _finalizarVentaConfirmadaInterna(usuarioId, ventaData, claveConfirmada, itemsOperacion, opConfirmada) {
+    // 1. Limpieza de la operación persistida únicamente si coincide la clave
+    limpiarOperacionPersistida(usuarioId, claveConfirmada);
+
+    // 2. Limpieza del carrito únicamente si corresponde a la operación confirmada
+    if (carritoCorrespondeAOperacion(carritoPOS, itemsOperacion)) {
+        carritoPOS = [];
+        renderizarCarritoPOS();
+
+        // 3. Restablecimiento del método de pago a efectivo por defecto
+        const radioEfectivo = document.querySelector('input[name="pos-metodo-pago"][value="efectivo"]');
+        if (radioEfectivo) radioEfectivo.checked = true;
+    } else if (carritoPOS.length > 0) {
+        mostrarAviso('Venta previa confirmada. Tu carrito actual contiene nuevos productos; verifica antes de cobrar.', false);
+    }
+
+    // 4. Ocultamiento del banner cuando ya no exista una operación pendiente
+    const estadoRestante = obtenerEstadoOperacionPersistida(usuarioId);
+    if (estadoRestante.estado === 'sin_operacion') {
+        ocultarBannerReconciliacion();
+    }
+
+    // 5. Notificación clara al usuario
+    const totalMonto = ventaData?.total || opConfirmada?.total || 0;
+    const metodoPago = (ventaData?.forma_pago || opConfirmada?.forma_pago || 'efectivo').toUpperCase();
+    const esIdempotente = ventaData?.idempotente ? ' [Idempotente]' : '';
+    mostrarAviso(
+        'Venta confirmada exitosamente en Supabase por ' + dinero(totalMonto) + ' (' + metodoPago + ')' + esIdempotente,
+        false
+    );
+
+    // 6. Actualización de Mis Ventas, historial y dashboard según el rol
+    try {
+        const perfilActual = (typeof window.dm.auth?.obtenerPerfil === 'function')
+            ? await window.dm.auth.obtenerPerfil()
+            : null;
+
+        const rolActual = perfilActual?.rol;
+        if (rolActual === 'admin' || rolActual === 'supervisor') {
+            await Promise.allSettled([
+                actualizarDashboard(),
+                actualizarHistorial()
+            ]);
+        } else if (rolActual === 'cajero') {
+            const seccionMisVentas = obtenerElemento('seccion-mis-ventas');
+            if (
+                seccionMisVentas &&
+                seccionMisVentas.style.display !== 'none' &&
+                !seccionMisVentas.classList.contains('oculto-por-rol')
+            ) {
+                await cargarMisVentasCajero();
+            }
+        }
+    } catch (eActualizar) {
+        console.warn('Error al refrescar listados tras confirmación:', eActualizar);
+    }
+}
+
+// Ocultar banner de reconciliación
+function ocultarBannerReconciliacion() {
+    const banner = obtenerElemento('banner-pos-reconciliacion');
+    if (banner) {
+        banner.style.display = 'none';
+        banner.replaceChildren();
+    }
+}
+
+// Mostrar banner de reconciliación interactivo con acciones seguras (sin botones de descarte inseguro)
+async function mostrarBannerReconciliacion(op, tipo, mensajeDetalle) {
+    const banner = obtenerElemento('banner-pos-reconciliacion');
+    if (!banner || !op) return;
+
+    banner.replaceChildren();
+
+    const titulo = crear('strong', '', '⚠️ Operación pendiente de confirmación detectada');
+    titulo.style.display = 'block';
+    titulo.style.marginBottom = '6px';
+    titulo.style.fontSize = '1.05rem';
+    banner.appendChild(titulo);
+
+    let descTexto = 'Tienes una venta registrada (' + (op.origen || 'POS') +
+        ', Pago: ' + (op.forma_pago || 'efectivo').toUpperCase() +
+        ', Total: ' + dinero(op.total) + ') ';
+
+    if (tipo === 'error_incierto' || tipo === 'error_conexion') {
+        descTexto += 'cuya confirmación no pudo verificarse por problemas de red o respuesta incierta: ' + (mensajeDetalle || 'Respuesta incierta') + '.';
+    } else if (tipo === 'conflicto_idempotencia') {
+        descTexto += 'que presenta un conflicto de clave en el servidor: ' + (mensajeDetalle || 'Conflicto') + '.';
+    } else {
+        descTexto += 'cuyo estado continúa siendo incierto en el servidor.';
+    }
+
+    const desc = crear('p', '', descTexto);
+    desc.style.margin = '4px 0 10px 0';
+    desc.style.fontSize = '0.92rem';
+    banner.appendChild(desc);
+
+    const filaBotones = crear('div');
+    filaBotones.style.display = 'flex';
+    filaBotones.style.gap = '10px';
+    filaBotones.style.flexWrap = 'wrap';
+    filaBotones.style.alignItems = 'center';
+
+    // Botón 1: Reintentar envío con exactamente la misma clave y mismos datos
+    const btnReintentar = crear('button', 'btn-vender', '🔄 Reintentar confirmación');
+    btnReintentar.type = 'button';
+    btnReintentar.style.backgroundColor = '#28a745';
+    btnReintentar.style.padding = '8px 14px';
+    btnReintentar.style.fontSize = '0.9rem';
+    btnReintentar.onclick = async function () {
+        btnReintentar.disabled = true;
+        btnReintentar.textContent = 'Enviando...';
+        try {
+            await reintentarOperacionPendiente(op);
+        } finally {
+            btnReintentar.disabled = false;
+            btnReintentar.textContent = '🔄 Reintentar confirmación';
+        }
+    };
+    filaBotones.appendChild(btnReintentar);
+
+    // Botón 2: Comprobar nuevamente el estado en Supabase
+    const btnComprobar = crear('button', 'btn-vender', '🔍 Comprobar en servidor');
+    btnComprobar.type = 'button';
+    btnComprobar.style.backgroundColor = '#007bff';
+    btnComprobar.style.padding = '8px 14px';
+    btnComprobar.style.fontSize = '0.9rem';
+    btnComprobar.onclick = async function () {
+        btnComprobar.disabled = true;
+        btnComprobar.textContent = 'Consultando...';
+        try {
+            await reconciliarOperacionPendiente(op.usuario_id, op);
+        } finally {
+            btnComprobar.disabled = false;
+            btnComprobar.textContent = '🔍 Comprobar en servidor';
+        }
+    };
+    filaBotones.appendChild(btnComprobar);
+
+    banner.appendChild(filaBotones);
+
+    // Instrucciones de revisión administrativa cuando la situación no puede resolverse automáticamente
+    const boxInstrucciones = crear('div');
+    boxInstrucciones.style.marginTop = '12px';
+    boxInstrucciones.style.padding = '10px 14px';
+    boxInstrucciones.style.background = '#f8f9fa';
+    boxInstrucciones.style.border = '1px solid #d6d8db';
+    boxInstrucciones.style.borderRadius = '4px';
+    boxInstrucciones.style.fontSize = '0.86rem';
+    boxInstrucciones.style.color = '#383d41';
+
+    const strongTitle = crear('strong', '', '📋 Protocolo de Revisión Administrativa:');
+    strongTitle.style.display = 'block';
+    strongTitle.style.marginBottom = '4px';
+    boxInstrucciones.appendChild(strongTitle);
+
+    const textoInstrucciones = crear(
+        'p',
+        '',
+        'Por seguridad contable, esta operación permanecerá retenida en este terminal hasta que se confirme ' +
+        'inequívocamente su estado. No se permite descartar operaciones con resultado incierto. Si la venta no ' +
+        'figura en el servidor tras comprobar y la confirmación no puede reintentarse, solicite a un Supervisor ' +
+        'o Administrador que verifique el Historial de Ventas antes de realizar cualquier cobro adicional.'
+    );
+    textoInstrucciones.style.margin = '0';
+    boxInstrucciones.appendChild(textoInstrucciones);
+
+    banner.appendChild(boxInstrucciones);
+    banner.style.display = 'block';
+}
+
+// Función interna de reconciliación (asume que el bloqueo YA fue adquirido por el llamador)
+async function _reconciliarOperacionPendienteInterna(usuarioId, opExistente) {
+    if (!usuarioId) return;
+
+    // Re-leer estado del almacenamiento dentro del bloqueo
+    const estadoOp = obtenerEstadoOperacionPersistida(usuarioId);
+    if (estadoOp.estado !== 'valida') {
+        if (estadoOp.estado === 'sin_operacion') {
+            ocultarBannerReconciliacion();
+            return;
+        }
+        mostrarAviso('Almacenamiento no apto para reconciliación: ' + (estadoOp.error || estadoOp.estado), true);
+        return;
+    }
+
+    const op = estadoOp.op;
+    if (opExistente && opExistente.clave_idempotencia && opExistente.clave_idempotencia !== op.clave_idempotencia) {
+        console.warn('La clave proporcionada no coincide con la operación activa en almacenamiento.');
+    }
+
+    try {
+        const { data, error } = await window.dm.supabase
+            .from('ventas')
+            .select('id, total, forma_pago, fecha, hora, clave_idempotencia, creado_en')
+            .eq('clave_idempotencia', op.clave_idempotencia)
+            .eq('registrado_por', usuarioId)
+            .maybeSingle();
+
+        if (error) {
+            console.warn('Error al reconciliar venta pendiente con Supabase:', error);
+            await mostrarBannerReconciliacion(op, 'error_incierto', error.message);
+            return;
+        }
+
+        if (data && data.id) {
+            // Venta asentada previamente en Supabase: evidencia inequívoca de resolución
+            await _finalizarVentaConfirmadaInterna(
+                usuarioId,
+                data,
+                op.clave_idempotencia,
+                op.items,
+                op
+            );
+            return;
+        }
+
+        // Si data es null: El resultado sigue siendo incierto (no se asume terminada ni se descarta)
+        await mostrarBannerReconciliacion(op, 'no_confirmada', 'La venta aún no figura en el servidor');
+
+    } catch (err) {
+        console.error('Error inesperado al reconciliar:', err);
+        await mostrarBannerReconciliacion(op, 'error_incierto', err.message);
+    }
+}
+
+// Reconciliar estado con Supabase (función pública que adquiere el bloqueo exclusivo)
+async function reconciliarOperacionPendiente(usuarioId, opExistente) {
+    if (!usuarioId) return;
+    return await ejecutarConBloqueoPOS(usuarioId, async () => {
+        return await _reconciliarOperacionPendienteInterna(usuarioId, opExistente);
+    });
+}
+
+// Función interna de reintento (asume que el bloqueo YA fue adquirido por el llamador)
+async function _reintentarOperacionPendienteInterna(op) {
+    if (!op || !op.clave_idempotencia || !op.usuario_id) return;
+
+    // Re-leer estado del almacenamiento dentro del bloqueo
+    const estadoOp = obtenerEstadoOperacionPersistida(op.usuario_id);
+    if (estadoOp.estado !== 'valida') {
+        if (estadoOp.estado === 'sin_operacion') {
+            ocultarBannerReconciliacion();
+            mostrarAviso('La operación pendiente ya no se encuentra en almacenamiento.', false);
+            return;
+        }
+        mostrarAviso('Almacenamiento no apto para reintento: ' + (estadoOp.error || estadoOp.estado), true);
+        return;
+    }
+
+    const opActual = estadoOp.op;
+    if (opActual.clave_idempotencia !== op.clave_idempotencia) {
+        console.warn('La operación en almacenamiento cambió antes del reintento.');
+        // LLAMADA INTERNA SIN RE-ADQUISICIÓN DE BLOQUEO (PREVIENE DEADLOCK):
+        await _reconciliarOperacionPendienteInterna(op.usuario_id, opActual);
+        return;
+    }
+
+    try {
+        const resultado = await window.dm.ventas.registrarVentaPOS(
+            opActual.origen,
+            opActual.items,
+            opActual.clave_idempotencia,
+            opActual.forma_pago
+        );
+
+        if (resultado.error || !resultado.data?.exito) {
+            const clasificacion = clasificarErrorVenta(resultado);
+
+            if (clasificacion.esDefinitivo) {
+                mostrarAviso('Rechazo definitivo al reintentar: ' + clasificacion.mensaje, true);
+                limpiarOperacionPersistida(opActual.usuario_id, opActual.clave_idempotencia);
+                ocultarBannerReconciliacion();
+                return;
+            }
+
+            mostrarAviso(
+                'No se pudo confirmar el reintento: ' + clasificacion.mensaje +
+                '. La operación sigue retenida para evitar cobros dobles.',
+                true
+            );
+            await mostrarBannerReconciliacion(opActual, clasificacion.tipo, clasificacion.mensaje);
+            return;
+        }
+
+        // Confirmación exitosa obtenida inequívocamente del servidor
+        await _finalizarVentaConfirmadaInterna(
+            opActual.usuario_id,
+            resultado.data,
+            opActual.clave_idempotencia,
+            opActual.items,
+            opActual
+        );
+
+    } catch (err) {
+        console.error('Error al reintentar operacion pendiente:', err);
+        mostrarAviso('Error de red al reintentar la venta: ' + (err.message || 'Error de transporte'), true);
+        await mostrarBannerReconciliacion(opActual, 'error_incierto', err.message);
+    }
+}
+
+// Reintentar envío seguro (función pública que adquiere el bloqueo exclusivo)
+async function reintentarOperacionPendiente(op) {
+    if (!op || !op.usuario_id) return;
+    return await ejecutarConBloqueoPOS(op.usuario_id, async () => {
+        return await _reintentarOperacionPendienteInterna(op);
+    });
+}
 
 // FUNCIONES GENERALES
 
@@ -56,6 +678,25 @@ function horaSQL(valor) {
     return typeof valor === 'string'
         ? valor.slice(0, 5)
         : '-';
+}
+
+function badgeMetodoPago(formaPago) {
+    const span = crear('span', 'badge-pago');
+    const valor = (formaPago && typeof formaPago === 'string')
+        ? formaPago.toLowerCase().trim()
+        : 'no_especificado';
+
+    const estilos = {
+        efectivo: { texto: '💵 Efectivo', clase: 'badge-pago-efectivo' },
+        tarjeta:  { texto: '💳 Tarjeta',  clase: 'badge-pago-tarjeta' },
+        yape:     { texto: '📱 Yape',     clase: 'badge-pago-yape' },
+        plin:     { texto: '📱 Plin',     clase: 'badge-pago-plin' }
+    };
+
+    const config = estilos[valor] || { texto: '⚠️ No especificado', clase: 'badge-pago-no-especificado' };
+    span.classList.add(config.clase);
+    span.textContent = config.texto;
+    return span;
 }
 
 function crear(tag, clase, texto) {
@@ -471,6 +1112,9 @@ function quitarDelCarritoPOS(indice) {
             obtenerElemento('select-mesa')?.value ||
             'Para Llevar';
 
+        const radioPago = document.querySelector('input[name="pos-metodo-pago"]:checked');
+        const formaPago = (radioPago?.value || 'efectivo').trim().toLowerCase();
+
         const items = carritoPOS.map(item => ({
             producto_id: item.producto_id,
             variante_id: item.variante_id,
@@ -482,11 +1126,21 @@ function quitarDelCarritoPOS(indice) {
             0
         );
 
+        const etiquetasPago = {
+            efectivo: 'Efectivo',
+            tarjeta: 'Tarjeta',
+            yape: 'Yape',
+            plin: 'Plin'
+        };
+        const pagoTexto = etiquetasPago[formaPago] || formaPago;
+
         const confirmar = confirm(
-            'Registrar la venta de ' +
+            '¿Registrar la venta de ' +
             dinero(total) +
             ' para ' +
             origen +
+            ' con pago en ' +
+            pagoTexto +
             '?'
         );
 
@@ -501,128 +1155,166 @@ function quitarDelCarritoPOS(indice) {
         let ventaConfirmada = false;
 
         try {
+            // 0. Validar sesión y perfil del cajero
+            const perfil = (typeof window.dm.auth?.obtenerPerfil === 'function')
+                ? await window.dm.auth.obtenerPerfil()
+                : null;
 
-            // 1. Verificar que la venta pendiente
-            // corresponda al mismo carrito y origen.
+            if (!perfil || !perfil.id || perfil.activo !== true) {
+                mostrarAviso('Tu sesión no es válida para registrar ventas.', true);
+                registrandoVentaPOS = false;
+                if (boton) boton.disabled = false;
+                return;
+            }
+
             const firmaActual = JSON.stringify({
                 origen,
+                formaPago,
                 items
             });
 
-            if (
-                claveVentaPendiente &&
-                firmaVentaPendiente !== firmaActual
-            ) {
-                mostrarAviso(
-                    'Existe una venta pendiente de confirmación. ' +
-                    'Comprueba su estado antes de registrar ' +
-                    'una venta diferente.',
-                    true
-                );
-                return;
-            }
+            const inicioEsperaBloqueo = Date.now();
 
-            // 2. Generar una clave única por venta
-            if (!claveVentaPendiente) {
+            // EJECUCIÓN ATÓMICA CON EXCLUSIÓN MUTUA ENTRE PESTAÑAS (Web Locks API)
+            await ejecutarConBloqueoPOS(perfil.id, async () => {
+                const tiempoEsperaMs = Date.now() - inicioEsperaBloqueo;
 
-                claveVentaPendiente =
-                    (
-                        typeof crypto !== 'undefined' &&
-                        crypto.randomUUID
-                    )
-                        ? crypto.randomUUID()
-                        : (
-                            'pos-' + Date.now() + '-' +
-                            Math.random().toString(36).substring(2, 12)
-                        );
+                // 1. Verificar estado detallado del almacenamiento persistente
+                const estadoOp = obtenerEstadoOperacionPersistida(perfil.id);
 
-                firmaVentaPendiente = firmaActual;
-            }
-
-            // 3. Registrar venta mediante RPC
-            const resultado =
-                await window.dm.ventas.registrarVentaPOS(
-                    origen,
-                    items,
-                    claveVentaPendiente
-                );
-
-            // 4. Comprobar respuesta de Supabase
-            if (
-                resultado.error ||
-                !resultado.data?.exito
-            ) {
-                mostrarAviso(
-                    'No se pudo confirmar la venta: ' +
-                    (
-                        resultado.error ||
-                        'Respuesta no válida'
-                    ) +
-                    '. Comprueba el historial antes de reintentar.',
-                    true
-                );
-
-                // Mantener la clave para evitar duplicados
-                return;
-            }
-
-            // 5. Venta confirmada
-            ventaConfirmada = true;
-
-            carritoPOS = [];
-
-            claveVentaPendiente = null;
-            firmaVentaPendiente = null;
-
-            renderizarCarritoPOS();
-
-            mostrarAviso(
-                'Venta registrada en Supabase por ' +
-                dinero(resultado.data.total)
-            );
-
-            // 6. Consultar el rol actual
-            const perfilActual =
-                await window.dm.auth.obtenerPerfil(true);
-
-            const rolActual = perfilActual?.rol;
-
-            // 7. Solo administrador y supervisor
-            // pueden actualizar estadísticas generales.
-            if (
-                rolActual === 'admin' ||
-                rolActual === 'supervisor'
-            ) {
-
-                const actualizaciones =
-                    await Promise.allSettled([
-                        actualizarDashboard(),
-                        actualizarHistorial()
-                    ]);
-
-                const errores = actualizaciones.filter(
-                    resultado =>
-                        resultado.status === 'rejected'
-                );
-
-                if (errores.length > 0) {
-                    console.warn(
-                        'Venta confirmada, pero hubo errores ' +
-                        'al actualizar la interfaz:',
-                        errores
-                    );
-
+                if (estadoOp.estado === 'error_almacenamiento' || estadoOp.estado === 'datos_corruptos') {
                     mostrarAviso(
-                        'Venta registrada correctamente. ' +
-                        'Recarga la página para actualizar ' +
-                        'las estadísticas.',
+                        'Error en almacenamiento local: ' + (estadoOp.error || 'datos corruptos') +
+                        '. Por seguridad contable, se bloqueó el registro de ventas para evitar duplicados.',
                         true
                     );
+                    return;
                 }
-            }
 
-            // El cajero no consulta estadísticas
-            // administrativas después de registrar la venta.
+                if (estadoOp.estado === 'error_entorno') {
+                    mostrarAviso('Error de configuración de Supabase: ' + estadoOp.mensaje, true);
+                    return;
+                }
+
+                if (estadoOp.estado === 'usuario_invalido') {
+                    mostrarAviso(
+                        'Existe una operación en este terminal perteneciente a otro usuario. Cierre sesión e ingrese con el usuario correspondiente.',
+                        true
+                    );
+                    return;
+                }
+
+                if (estadoOp.estado === 'entorno_invalido') {
+                    mostrarAviso(
+                        'Existe una operación de otro entorno de Supabase en este terminal. Verifique la conexión.',
+                        true
+                    );
+                    return;
+                }
+
+                if (estadoOp.estado === 'valida') {
+                    const opActiva = estadoOp.op;
+                    const tabInfo = (opActiva.tab_id && opActiva.tab_id !== POS_TAB_ID)
+                        ? ' (iniciada en otra pestaña del navegador)'
+                        : '';
+
+                    mostrarAviso(
+                        'Existe una venta previa pendiente de confirmación' + tabInfo + '. ' +
+                        'Por seguridad contable no se puede generar una nueva clave. Debes resolver o reintentar la operación anterior.',
+                        true
+                    );
+                    await mostrarBannerReconciliacion(opActiva, 'pendiente_servidor', 'Operación pendiente en servidor');
+                    return;
+                }
+
+                // 2. Si la acción de cobro estuvo esperando el bloqueo (ej. otra pestaña estuvo cobrando),
+                // verificar si el estado quedó obsoleto antes de enviar automáticamente
+                if (tiempoEsperaMs > 1500) {
+                    const reconfirmar = confirm(
+                        'ATENCIÓN:\nSe procesó otra operación en este terminal mientras esta venta esperaba el turno de cobro.\n\n' +
+                        '¿Deseas confirmar explícitamente el cobro de este carrito por ' + dinero(total) + ' para ' + origen + ' con ' + pagoTexto + '?'
+                    );
+                    if (!reconfirmar) {
+                        mostrarAviso('Cobro cancelado por el usuario tras espera de turno.', false);
+                        return;
+                    }
+                }
+
+                // 3. Generar nueva operación con clave de idempotencia única
+                const claveUnica = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : ('pos-' + Date.now() + '-' + Math.random().toString(36).substring(2, 12));
+
+                const envActual = obtenerEntornoSupabase();
+                const opActiva = {
+                    clave_idempotencia: claveUnica,
+                    usuario_id: perfil.id,
+                    entorno_id: envActual,
+                    tab_id: POS_TAB_ID,
+                    origen: origen,
+                    forma_pago: formaPago,
+                    items: items,
+                    firma_operacion: firmaActual,
+                    total: total,
+                    creado_en: Date.now(),
+                    estado: 'pendiente_confirmacion'
+                };
+
+                // 4. PERSISTIR OPERACIÓN EN LOCALSTORAGE ANTES DE ENVIAR (CON VERIFICACIÓN READBACK)
+                const persistido = guardarOperacionPersistente(opActiva);
+                if (!persistido) {
+                    mostrarAviso(
+                        'No se pudo asegurar la persistencia local de la transacción en este navegador ' +
+                        '(almacenamiento lleno, deshabilitado o en modo incógnito restrictivo). ' +
+                        'Para evitar cobros duplicados por fallos de conexión, se canceló el envío.',
+                        true
+                    );
+                    return;
+                }
+
+                // 5. Registrar venta mediante RPC con método de pago y clave persistida
+                const resultado =
+                    await window.dm.ventas.registrarVentaPOS(
+                        origen,
+                        items,
+                        opActiva.clave_idempotencia,
+                        formaPago
+                    );
+
+                // 6. Comprobar respuesta de Supabase
+                if (
+                    resultado.error ||
+                    !resultado.data?.exito
+                ) {
+                    const clasificacion = clasificarErrorVenta(resultado);
+
+                    if (clasificacion.esDefinitivo) {
+                        mostrarAviso('Rechazo del servidor: ' + clasificacion.mensaje, true);
+                        limpiarOperacionPersistida(perfil.id, opActiva.clave_idempotencia);
+                        ocultarBannerReconciliacion();
+                        return;
+                    }
+
+                    mostrarAviso(
+                        'No se pudo confirmar la venta: ' + clasificacion.mensaje +
+                        '. La transacción quedó retenida con su clave original. Comprueba su estado o reintenta.',
+                        true
+                    );
+
+                    await mostrarBannerReconciliacion(opActiva, clasificacion.tipo, clasificacion.mensaje);
+                    return;
+                }
+
+                // 7. Venta confirmada inequívocamente por el servidor
+                ventaConfirmada = true;
+                await _finalizarVentaConfirmadaInterna(
+                    perfil.id,
+                    resultado.data,
+                    opActiva.clave_idempotencia,
+                    items,
+                    opActiva
+                );
+            });
 
         } catch (error) {
 
@@ -802,20 +1494,23 @@ async function cargarMisVentasCajero() {
     if (!cuerpo) return;
 
     try {
+        let ventas = [];
         const { data, error } = await window.dm.supabase.rpc(
             'fn_mis_ventas_cajero'
         );
 
-        if (error) {
-            console.error('Error al consultar mis ventas:', error);
+        // 1. Si la RPC devolvió una respuesta con error explícito de autorización,
+        // NUNCA debemos ejecutar la consulta de respaldo para eludir la seguridad.
+        if (data && typeof data === 'object' && !Array.isArray(data) && data.error) {
+            console.warn('Acceso denegado por fn_mis_ventas_cajero:', data.error);
             cuerpo.replaceChildren();
             const trErr = crear('tr');
             const tdErr = crear(
                 'td',
                 '',
-                'No se pudieron cargar tus ventas: ' + (error.message || 'Error desconocido')
+                'No autorizado para consultar ventas: ' + data.error
             );
-            tdErr.colSpan = 4;
+            tdErr.colSpan = 5;
             tdErr.style.textAlign = 'center';
             tdErr.style.color = '#dc3545';
             trErr.appendChild(tdErr);
@@ -823,7 +1518,65 @@ async function cargarMisVentasCajero() {
             return;
         }
 
-        const ventas = Array.isArray(data) ? data : [];
+        if (!error && Array.isArray(data)) {
+            ventas = data;
+        } else {
+            // 2. Consulta de respaldo estrictamente segura y aislada por usuario
+            const perfil = (typeof window.dm.auth?.obtenerPerfil === 'function')
+                ? await window.dm.auth.obtenerPerfil()
+                : null;
+
+            if (!perfil || !perfil.id || perfil.activo !== true || !['admin', 'supervisor', 'cajero'].includes(perfil.rol)) {
+                console.error('Consulta de respaldo abortada: Usuario no autenticado o sin rol autorizado.');
+                cuerpo.replaceChildren();
+                const trErr = crear('tr');
+                const tdErr = crear(
+                    'td',
+                    '',
+                    'Acceso denegado: se requiere sesión activa con rol de cajero, supervisor o administrador.'
+                );
+                tdErr.colSpan = 5;
+                tdErr.style.textAlign = 'center';
+                tdErr.style.color = '#dc3545';
+                trErr.appendChild(tdErr);
+                cuerpo.appendChild(trErr);
+                return;
+            }
+
+            const hoy = (typeof window.dm.ventas?.obtenerFechaPeru === 'function')
+                ? window.dm.ventas.obtenerFechaPeru()
+                : new Date().toISOString().slice(0, 10);
+
+            // Filtro explícito por usuario autenticado (perfil.id) y fecha (hoy) en America/Lima
+            const respFallback = await window.dm.supabase
+                .from('ventas')
+                .select('id, origen, forma_pago, total, fecha, hora, creado_en')
+                .eq('fecha', hoy)
+                .eq('registrado_por', perfil.id)
+                .order('hora', { ascending: false });
+
+            if (respFallback.error) {
+                console.error('Error al consultar mis ventas en fallback:', error || respFallback.error);
+                cuerpo.replaceChildren();
+                const trErr = crear('tr');
+                const tdErr = crear(
+                    'td',
+                    '',
+                    'No se pudieron cargar tus ventas: ' + ((error || respFallback.error).message || 'Error de conexión')
+                );
+                tdErr.colSpan = 5;
+                tdErr.style.textAlign = 'center';
+                tdErr.style.color = '#dc3545';
+                trErr.appendChild(tdErr);
+                cuerpo.appendChild(trErr);
+                return;
+            }
+
+            ventas = (respFallback.data || []).map(v => ({
+                ...v,
+                forma_pago: v.forma_pago || 'no_especificado'
+            }));
+        }
 
         // Calcular cantidad de ventas y monto acumulado
         const cantidadVentas = ventas.length;
@@ -848,7 +1601,7 @@ async function cargarMisVentasCajero() {
                 '',
                 'Aún no has registrado ninguna venta.'
             );
-            tdVacio.colSpan = 4;
+            tdVacio.colSpan = 5;
             tdVacio.style.textAlign = 'center';
             tdVacio.style.color = '#777';
             trVacio.appendChild(tdVacio);
@@ -866,14 +1619,20 @@ async function cargarMisVentasCajero() {
             const orig = v.origen || 'Para Llevar';
             const tot = dinero(v.total);
 
-            [fVisible, hVisible, orig, tot].forEach(function (texto, idx) {
-                const td = crear('td', '', texto);
-                if (idx === 3) {
-                    td.style.fontWeight = 'bold';
-                    td.style.color = '#1a1a2e';
-                }
-                tr.appendChild(td);
-            });
+            const tdFecha = crear('td', '', fVisible);
+            const tdHora = crear('td', '', hVisible);
+            const tdOrigen = crear('td', '', orig);
+            const tdPago = crear('td');
+            tdPago.appendChild(badgeMetodoPago(v.forma_pago));
+            const tdTotal = crear('td', '', tot);
+            tdTotal.style.fontWeight = 'bold';
+            tdTotal.style.color = '#1a1a2e';
+
+            tr.appendChild(tdFecha);
+            tr.appendChild(tdHora);
+            tr.appendChild(tdOrigen);
+            tr.appendChild(tdPago);
+            tr.appendChild(tdTotal);
 
             cuerpo.appendChild(tr);
         });
@@ -883,7 +1642,7 @@ async function cargarMisVentasCajero() {
         cuerpo.replaceChildren();
         const trErr = crear('tr');
         const tdErr = crear('td', '', 'Error de conexión al cargar mis ventas.');
-        tdErr.colSpan = 4;
+        tdErr.colSpan = 5;
         tdErr.style.textAlign = 'center';
         tdErr.style.color = '#dc3545';
         trErr.appendChild(tdErr);
@@ -1951,13 +2710,18 @@ async function actualizarHistorial() {
 
     if (!cuerpo) return;
 
-    const filtro =
+    const filtroFecha =
         obtenerElemento('filtro-fecha-historial')?.value ||
+        null;
+
+    const filtroPago =
+        obtenerElemento('filtro-metodo-pago-historial')?.value ||
         null;
 
     const resultado =
         await window.dm.ventas.obtenerHistorial(
-            filtro
+            filtroFecha,
+            filtroPago
         );
 
     if (resultado.error) {
@@ -2000,18 +2764,22 @@ function renderizarHistorialDatos(ventas) {
         ).forEach(function (detalle) {
             const tr = crear('tr');
 
-            [
-                venta.fecha || '-',
-                horaSQL(venta.hora),
-                venta.origen || '-',
-                detalle.nombre_producto,
-                detalle.cantidad,
-                dinero(detalle.subtotal)
-            ].forEach(function (valor) {
-                tr.appendChild(
-                    crear('td', '', valor)
-                );
-            });
+            const tdFecha = crear('td', '', venta.fecha || '-');
+            const tdHora = crear('td', '', horaSQL(venta.hora));
+            const tdOrigen = crear('td', '', venta.origen || '-');
+            const tdPago = crear('td');
+            tdPago.appendChild(badgeMetodoPago(venta.forma_pago));
+            const tdPlato = crear('td', '', detalle.nombre_producto);
+            const tdCantidad = crear('td', '', detalle.cantidad);
+            const tdSubtotal = crear('td', '', dinero(detalle.subtotal));
+
+            tr.appendChild(tdFecha);
+            tr.appendChild(tdHora);
+            tr.appendChild(tdOrigen);
+            tr.appendChild(tdPago);
+            tr.appendChild(tdPlato);
+            tr.appendChild(tdCantidad);
+            tr.appendChild(tdSubtotal);
 
             cuerpo.appendChild(tr);
 
@@ -2025,10 +2793,10 @@ function renderizarHistorialDatos(ventas) {
         const td = crear(
             'td',
             '',
-            'No se encontraron ventas para esta fecha.'
+            'No se encontraron ventas para los filtros seleccionados.'
         );
 
-        td.colSpan = 6;
+        td.colSpan = 7;
         td.style.textAlign = 'center';
 
         tr.appendChild(td);
@@ -2139,16 +2907,28 @@ function configurarEventos() {
             actualizarHistorial
         );
 
+    obtenerElemento('filtro-metodo-pago-historial')
+        ?.addEventListener(
+            'change',
+            actualizarHistorial
+        );
+
     obtenerElemento('btn-limpiar-filtro')
         ?.addEventListener(
             'click',
             function () {
-                const campo = obtenerElemento(
+                const campoFecha = obtenerElemento(
                     'filtro-fecha-historial'
                 );
+                if (campoFecha) {
+                    campoFecha.value = '';
+                }
 
-                if (campo) {
-                    campo.value = '';
+                const campoPago = obtenerElemento(
+                    'filtro-metodo-pago-historial'
+                );
+                if (campoPago) {
+                    campoPago.value = '';
                 }
 
                 actualizarHistorial();
@@ -2269,6 +3049,29 @@ document.addEventListener(
             } else if (rolActual === 'cocina') {
                 // Cocina: consultar comandas pendientes
                 await cargarComandasCocina();
+            }
+
+            // 8.1 Reconciliar operaciones POS pendientes de confirmación si existen
+            if (
+                rolActual === 'admin' ||
+                rolActual === 'supervisor' ||
+                rolActual === 'cajero'
+            ) {
+                const estadoOp = obtenerEstadoOperacionPersistida(perfil.id);
+                if (estadoOp.estado === 'valida') {
+                    console.warn(
+                        'D\'Monster POS - Operación pendiente detectada en almacenamiento local:',
+                        estadoOp.op.clave_idempotencia
+                    );
+                    await reconciliarOperacionPendiente(perfil.id, estadoOp.op);
+                } else if (estadoOp.estado === 'error_almacenamiento' || estadoOp.estado === 'datos_corruptos') {
+                    console.error('D\'Monster POS - Inconsistencia en almacenamiento al iniciar:', estadoOp.error);
+                    mostrarAviso(
+                        'Se detectó una inconsistencia en el almacenamiento local (' + (estadoOp.error || '') + '). ' +
+                        'Por seguridad contable, el registro de nuevas ventas se encuentra retenido.',
+                        true
+                    );
+                }
             }
 
             // 9. Actualizaciones automáticas

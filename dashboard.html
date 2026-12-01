@@ -255,6 +255,21 @@
 
                 <h2>Registrar Nueva Venta Rápida</h2>
 
+                <!-- Banner de Reconciliación de Idempotencia POS -->
+                <div
+                    id="banner-pos-reconciliacion"
+                    style="
+                        display: none;
+                        margin-bottom: 20px;
+                        padding: 14px 18px;
+                        background: #fff3cd;
+                        border: 1px solid #ffeeba;
+                        border-left: 5px solid #ffc107;
+                        border-radius: 6px;
+                        color: #856404;
+                    "
+                ></div>
+
                 <div class="formulario-venta">
 
                     <div class="campo" style="flex: 2;">
@@ -373,6 +388,79 @@
                         "
                     ></ul>
 
+                    <!-- Selector de Método de Pago POS -->
+                    <div
+                        class="pos-seccion-pago"
+                        style="
+                            margin-bottom: 15px;
+                            padding: 12px 14px;
+                            background: #ffffff;
+                            border: 1px solid #dee2e6;
+                            border-radius: 6px;
+                        "
+                    >
+                        <label
+                            style="
+                                display: block;
+                                font-weight: bold;
+                                font-size: 0.9rem;
+                                color: #1a1a2e;
+                                margin-bottom: 8px;
+                            "
+                        >
+                            Método de Pago:
+                        </label>
+
+                        <div class="grupo-metodos-pago">
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="efectivo"
+                                    checked
+                                >
+                                <span class="pago-etiqueta">
+                                    💵 Efectivo
+                                </span>
+                            </label>
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="tarjeta"
+                                >
+                                <span class="pago-etiqueta">
+                                    💳 Tarjeta
+                                </span>
+                            </label>
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="yape"
+                                >
+                                <span class="pago-etiqueta">
+                                    📱 Yape
+                                </span>
+                            </label>
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="plin"
+                                >
+                                <span class="pago-etiqueta">
+                                    📱 Plin
+                                </span>
+                            </label>
+
+                        </div>
+                    </div>
+
                     <div
                         style="
                             display: flex;
@@ -473,13 +561,14 @@
                                     <th>Fecha</th>
                                     <th>Hora</th>
                                     <th>Origen / Mesa</th>
+                                    <th>Método de Pago</th>
                                     <th>Total (S/)</th>
                                 </tr>
                             </thead>
                             <tbody id="tabla-mis-ventas-cuerpo">
                                 <tr>
                                     <td
-                                        colspan="4"
+                                        colspan="5"
                                         style="text-align: center; color: #888;"
                                     >
                                         Cargando mis ventas...

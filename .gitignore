@@ -1,0 +1,29 @@
+# Configuracion local de entorno y variables privadas
+js/env.js
+js/config.js
+.env
+.env.local
+.env.*.local
+
+# Metadatos temporales y de enlace local de Supabase CLI
+supabase/.temp/
+supabase/.branches/
+
+# Discos virtuales, contenedores, volcados y respaldos locales
+*.vhdx
+*.tar
+*.iso
+*.dump
+backups/
+
+# Dependencias y caches generadas
+node_modules/
+.npm/
+.cache/
+caches/
+
+# Archivos de sistema operativo y logs
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log

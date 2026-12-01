@@ -182,6 +182,28 @@
                         "
                     >
 
+                    <label for="filtro-metodo-pago-historial">
+                        <strong>Método de Pago:</strong>
+                    </label>
+
+                    <select
+                        id="filtro-metodo-pago-historial"
+                        style="
+                            padding: 10px;
+                            border: 1px solid #ccc;
+                            border-radius: 5px;
+                            font-size: 1rem;
+                            background: white;
+                        "
+                    >
+                        <option value="">Todos los Métodos</option>
+                        <option value="efectivo">💵 Efectivo</option>
+                        <option value="tarjeta">💳 Tarjeta</option>
+                        <option value="yape">📱 Yape</option>
+                        <option value="plin">📱 Plin</option>
+                        <option value="no_especificado">⚠️ No especificado</option>
+                    </select>
+
                     <button
                         id="btn-limpiar-filtro"
                         class="btn-filtro"
@@ -226,6 +248,7 @@
                                 <th>Fecha</th>
                                 <th>Hora</th>
                                 <th>Origen / Mesa</th>
+                                <th>Método de Pago</th>
                                 <th>Plato Vendido</th>
                                 <th>Cantidad</th>
                                 <th>Total (S/)</th>
@@ -234,7 +257,7 @@
 
                         <tbody id="cuerpo-historial">
                             <tr>
-                                <td colspan="6" style="text-align:center;">
+                                <td colspan="7" style="text-align:center;">
                                     Cargando historial...
                                 </td>
                             </tr>
