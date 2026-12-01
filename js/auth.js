@@ -3,7 +3,14 @@ window.dm = window.dm || {};
 
 window.dm.auth = (function () {
 
-    const sb = window.dm.supabase;
+    function obtenerCliente() {
+        return window.dm && window.dm.supabase ? window.dm.supabase : null;
+    }
+
+    function obtenerClaveCachePerfil() {
+        const envId = window.dm && window.dm.env ? window.dm.env.envId : null;
+        return envId ? ('dm_perfil_' + envId) : null;
+    }
 
     //  Roles laborales reconocidos 
     const ROLES_LABORALES = [
@@ -36,6 +43,13 @@ window.dm.auth = (function () {
     //  Iniciar sesión 
     async function login(email, password) {
         try {
+            const sb = obtenerCliente();
+            if (!sb) {
+                return {
+                    error: window.dm?.envError || 'Configuracion de entorno de Supabase no valida o ausente.'
+                };
+            }
+
             limpiarCachePerfil();
 
             const { data, error } = await sb.auth.signInWithPassword({
@@ -61,16 +75,19 @@ window.dm.auth = (function () {
     //  Cerrar sesión 
     async function logout() {
         try {
-            const { error } = await sb.auth.signOut({
-                scope: 'local'
-            });
+            const sb = obtenerCliente();
+            if (sb) {
+                const { error } = await sb.auth.signOut({
+                    scope: 'local'
+                });
 
-            if (error) {
-                console.error(
-                    'Error al cerrar sesion:',
-                    error
-                );
-                return false;
+                if (error) {
+                    console.error(
+                        'Error al cerrar sesion:',
+                        error
+                    );
+                    return false;
+                }
             }
 
             sessionStorage.removeItem('dm_redirect');
@@ -91,6 +108,11 @@ window.dm.auth = (function () {
     //  Obtener sesión actual 
     async function obtenerSesion() {
         try {
+            const sb = obtenerCliente();
+            if (!sb) {
+                return null;
+            }
+
             const { data, error } = await sb.auth.getSession();
 
             if (error) {
@@ -115,6 +137,11 @@ window.dm.auth = (function () {
     //  Obtener perfil completo (rol, nombre, turno) 
 
     async function obtenerPerfil(forzarRefresco = false) {
+        const sb = obtenerCliente();
+        if (!sb) {
+            limpiarCachePerfil();
+            return null;
+        }
 
         //  Verificar sesión activa
         const sesion = await obtenerSesion();
@@ -124,9 +151,11 @@ window.dm.auth = (function () {
             return null;
         }
 
-        // 2. Consultar caché si corresponde
-        if (!forzarRefresco) {
-            const cache = sessionStorage.getItem('dm_perfil');
+        const claveCache = obtenerClaveCachePerfil();
+
+        // 2. Consultar caché aislada por entorno si corresponde
+        if (!forzarRefresco && claveCache) {
+            const cache = sessionStorage.getItem(claveCache);
 
             if (cache) {
                 try {
@@ -174,11 +203,13 @@ window.dm.auth = (function () {
                 return null;
             }
 
-            // 6. Guardar perfil en caché
-            sessionStorage.setItem(
-                'dm_perfil',
-                JSON.stringify(data)
-            );
+            // 6. Guardar perfil en caché aislada por entorno
+            if (claveCache) {
+                sessionStorage.setItem(
+                    claveCache,
+                    JSON.stringify(data)
+                );
+            }
 
             // 7. Devolver perfil
             return data;
@@ -196,6 +227,11 @@ window.dm.auth = (function () {
 
     //  Limpiar caché de perfil 
     function limpiarCachePerfil() {
+        const claveCache = obtenerClaveCachePerfil();
+        if (claveCache) {
+            sessionStorage.removeItem(claveCache);
+        }
+        // Limpiar tambien clave legacy sin ambito de entorno
         sessionStorage.removeItem('dm_perfil');
     }
 
@@ -286,6 +322,14 @@ window.dm.auth = (function () {
     //  Proteger páginas administrativas 
     async function protegerPagina(rolMinimo) {
 
+        if (!obtenerCliente()) {
+            console.error(
+                'D\'Monster [FAIL-CLOSED] Acceso bloqueado por configuracion invalida:',
+                window.dm?.envError || 'Cliente Supabase no inicializado'
+            );
+            return false;
+        }
+
         const pagina = window.location.pathname
             .split('/')
             .pop();
@@ -368,6 +412,10 @@ window.dm.auth = (function () {
 
     //  Escuchar cambios de autenticación 
     function escucharCambiosAuth(callback) {
+        const sb = obtenerCliente();
+        if (!sb) {
+            return { data: { subscription: { unsubscribe: function () {} } } };
+        }
 
         return sb.auth.onAuthStateChange(
             function (event, session) {

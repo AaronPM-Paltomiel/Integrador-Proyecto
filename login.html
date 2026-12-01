@@ -296,6 +296,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <!-- Archivos del proyecto -->
+    <script src="js/env.js"></script>
     <script src="js/supabase-client.js"></script>
     <script src="js/auth.js"></script>
 
@@ -329,9 +330,12 @@
                     : 'Ingresar al Panel';
             }
 
-            // Verificar conexion y sesion existente
+            // Verificar conexion y configuracion fail-closed de entorno
             if (!window.dm || !window.dm.supabase || !window.dm.auth) {
-                mostrarError('No se pudo cargar la conexion con Supabase.');
+                mostrarError(
+                    window.dm?.envError ||
+                    'No se pudo cargar la conexion con Supabase.'
+                );
                 btnLogin.disabled = true;
                 return;
             }

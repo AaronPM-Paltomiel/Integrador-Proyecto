@@ -1,9 +1,11 @@
 window.dm = window.dm || {};
 window.dm.ventas = (function () {
 
-    const sb = window.dm.supabase;
+    function obtenerCliente() {
+        return window.dm && window.dm.supabase ? window.dm.supabase : null;
+    }
 
-    // Obtener fecha actual de Peru en formato YYYY-MM-DD
+    // Obtener fecha actual de Peru en formato YYYY-MM-DD (America/Lima)
     function obtenerFechaPeru() {
         const partes = new Intl.DateTimeFormat('en-US', {
             timeZone: 'America/Lima',
@@ -27,90 +29,163 @@ window.dm.ventas = (function () {
         ].join('-');
     }
 
-    // Registrar una venta desde el punto de venta con clave de idempotencia obligatoria y método de pago
-    async function registrarVentaPOS(origen, items, claveIdempotencia = null, formaPago = 'efectivo') {
+    // Registrar una venta POS preservando metadatos reales de HTTP, PostgREST, PostgreSQL y transporte
+    async function registrarVentaPOS(origen, items, claveIdempotencia, formaPago) {
+        const sb = obtenerCliente();
+        if (!sb) {
+            return {
+                data: null,
+                error: window.dm?.envError || 'Cliente Supabase bloqueado por configuracion invalida o ausente.',
+                httpStatus: null,
+                pgCode: null,
+                fuente: 'configuracion_bloqueada',
+                errorNombre: 'ConfigError',
+                esTimeoutOAbort: false
+            };
+        }
+
+        if (!claveIdempotencia || typeof claveIdempotencia !== 'string' || claveIdempotencia.trim() === '') {
+            return {
+                data: null,
+                error: 'La clave de idempotencia es obligatoria',
+                httpStatus: null,
+                pgCode: null,
+                fuente: 'validacion_cliente',
+                errorNombre: 'ValidationError',
+                esTimeoutOAbort: false
+            };
+        }
+
+        const metodoPago = (typeof formaPago === 'string' && formaPago.trim() !== '')
+            ? formaPago.trim().toLowerCase()
+            : 'efectivo';
+
+        const parametros = {
+            p_origen: origen,
+            p_items: items,
+            p_clave_idempotencia: claveIdempotencia.trim(),
+            p_forma_pago: metodoPago
+        };
+
         try {
-            // Toda venta POS debe contar obligatoriamente con clave de idempotencia.
-            // Si el llamador no suministró una, se autogenera un identificador único seguro.
-            let clave = claveIdempotencia;
-            if (!clave || typeof clave !== 'string' || clave.trim() === '') {
-                clave = (typeof crypto !== 'undefined' && crypto.randomUUID)
-                    ? crypto.randomUUID()
-                    : ('pos-' + Date.now() + '-' + Math.random().toString(36).substring(2, 12));
+            const resp = await sb.rpc('fn_registrar_venta_pos', parametros);
+            const httpStatus = (typeof resp?.status === 'number') ? resp.status : null;
+            const rpcError = resp?.error || null;
+            const rpcData = resp?.data;
+
+            if (rpcError) {
+                const msg = String(rpcError.message || 'Error de comunicacion con el servidor');
+                const code = rpcError.code ? String(rpcError.code) : null;
+                const nombreErr = rpcError.name ? String(rpcError.name) : null;
+                const msgLower = msg.toLowerCase();
+                const esAbort = nombreErr === 'AbortError' || msgLower.includes('abort') || msgLower.includes('timeout');
+                const esParseJson =
+                    nombreErr === 'SyntaxError' ||
+                    msgLower.includes('json') ||
+                    msgLower.includes('unexpected token') ||
+                    msgLower.includes('unexpected end');
+                const esRed =
+                    httpStatus === 0 ||
+                    httpStatus === null ||
+                    msgLower.includes('failed to fetch') ||
+                    msgLower.includes('networkerror') ||
+                    msgLower.includes('load failed') ||
+                    msgLower.includes('fetch failed');
+
+                let fuente = 'postgrest_http_error';
+                if (esAbort || esRed) {
+                    fuente = 'transporte';
+                } else if (esParseJson) {
+                    fuente = 'respuesta_invalida';
+                }
+
+                console.error('Error al registrar venta POS:', {
+                    httpStatus,
+                    pgCode: code,
+                    fuente,
+                    message: msg
+                });
+
+                return {
+                    data: null,
+                    error: msg,
+                    httpStatus: httpStatus,
+                    pgCode: code,
+                    fuente: fuente,
+                    errorNombre: nombreErr,
+                    esTimeoutOAbort: esAbort
+                };
             }
 
-            const metodoPago = (formaPago && typeof formaPago === 'string')
-                ? formaPago.trim().toLowerCase()
-                : 'efectivo';
+            // Respuesta HTTP 2xx pero vacia, nula o sin estructura de objeto JSON
+            if (!rpcData || typeof rpcData !== 'object' || Array.isArray(rpcData)) {
+                return {
+                    data: null,
+                    error: 'Respuesta vacia o con formato inesperado del servidor.',
+                    httpStatus: httpStatus,
+                    pgCode: null,
+                    fuente: 'respuesta_invalida',
+                    errorNombre: 'InvalidResponseShape',
+                    esTimeoutOAbort: false
+                };
+            }
 
-            const parametros = {
-                p_origen: origen,
-                p_items: items,
-                p_clave_idempotencia: clave.trim(),
-                p_forma_pago: metodoPago
+            if (typeof rpcData.error === 'string' && rpcData.error.trim() !== '') {
+                return {
+                    data: rpcData,
+                    error: rpcData.error.trim(),
+                    httpStatus: httpStatus,
+                    pgCode: null,
+                    fuente: 'rpc_json_error',
+                    errorNombre: null,
+                    esTimeoutOAbort: false
+                };
+            }
+
+            return {
+                data: rpcData,
+                error: null,
+                httpStatus: httpStatus,
+                pgCode: null,
+                fuente: 'rpc_ok',
+                errorNombre: null,
+                esTimeoutOAbort: false
             };
 
-            // 1. Intentar registrar con la nueva firma de 4 parámetros (con método de pago)
-            let { data, error } = await sb.rpc(
-                'fn_registrar_venta_pos',
-                parametros
-            );
-
-            // 2. Si la base de datos remota aún no ha ejecutado la migración 20261130_07_metodos_pago_pos.sql,
-            // PostgREST responderá con PGRST202 (función de 4 parámetros no encontrada en el schema cache).
-            // En ese caso, ejecutamos de inmediato la llamada en modo de compatibilidad con los 3 parámetros
-            // originales para garantizar que el punto de venta nunca se interrumpa.
-            if (error && (error.code === 'PGRST202' || error.message?.includes('p_forma_pago'))) {
-                console.warn(
-                    'Aviso: La base de datos aún no tiene aplicada la migración 20261130_07_metodos_pago_pos.sql. ' +
-                    'Ejecutando venta en modo compatibilidad transitoria.'
-                );
-
-                const parametrosLegacy = {
-                    p_origen: origen,
-                    p_items: items,
-                    p_clave_idempotencia: clave.trim()
-                };
-
-                const respLegacy = await sb.rpc(
-                    'fn_registrar_venta_pos',
-                    parametrosLegacy
-                );
-
-                data = respLegacy.data;
-                error = respLegacy.error;
-
-                if (data && !data.error) {
-                    data.forma_pago = metodoPago;
-                    data.migracion_pendiente = true;
-                }
-            }
-
-            if (error) {
-                console.error('Error al registrar venta:', error);
-                return { error: error.message };
-            }
-
-            if (data && data.error) {
-                return { error: data.error };
-            }
-
-            return { data };
-
         } catch (e) {
-            console.error('Error de conexion:', e);
-            return { error: 'Error al registrar la venta.' };
+            const nombreErr = e?.name ? String(e.name) : 'Error';
+            const msg = String(e?.message || 'Error de comunicacion al registrar la venta.');
+            const esAbort = nombreErr === 'AbortError' || msg.toLowerCase().includes('timeout');
+            const esParseJson = nombreErr === 'SyntaxError' || msg.toLowerCase().includes('json');
+
+            console.error('Excepcion de transporte al registrar venta POS:', e);
+
+            return {
+                data: null,
+                error: msg,
+                httpStatus: null,
+                pgCode: null,
+                fuente: esParseJson ? 'respuesta_invalida' : 'transporte',
+                errorNombre: nombreErr,
+                esTimeoutOAbort: esAbort
+            };
         }
     }
 
     // Obtener ventas del dia actual en Peru
     async function obtenerVentasHoy() {
+        const sb = obtenerCliente();
+        if (!sb) {
+            return {
+                error: window.dm?.envError || 'Cliente Supabase bloqueado.',
+                data: []
+            };
+        }
+
         try {
             const hoy = obtenerFechaPeru();
 
-            console.log('Fecha consultada en Peru:', hoy);
-
-            let { data, error } = await sb
+            const { data, error } = await sb
                 .from('ventas')
                 .select(`
                     id,
@@ -131,36 +206,8 @@ window.dm.ventas = (function () {
                 .eq('fecha', hoy)
                 .order('hora', { ascending: false });
 
-            // Modo compatibilidad: si la columna forma_pago no existe aún en la base de datos (error 42703)
-            if (error && (error.code === '42703' || error.message?.includes('forma_pago'))) {
-                console.warn('Aviso: Columna forma_pago pendiente de migración en Supabase. Consultando ventas sin forma_pago.');
-                const respFallback = await sb
-                    .from('ventas')
-                    .select(`
-                        id,
-                        origen,
-                        total,
-                        fecha,
-                        hora,
-                        creado_en,
-                        detalle_ventas (
-                            nombre_producto,
-                            variante,
-                            cantidad,
-                            precio_unitario,
-                            subtotal
-                        )
-                    `)
-                    .eq('fecha', hoy)
-                    .order('hora', { ascending: false });
-
-                data = (respFallback.data || []).map(v => ({ ...v, forma_pago: null }));
-                error = respFallback.error;
-            }
-
             if (error) {
                 console.error('Error al obtener ventas de hoy:', error);
-
                 return {
                     error: error.message,
                     data: []
@@ -173,7 +220,6 @@ window.dm.ventas = (function () {
 
         } catch (e) {
             console.error('Error de conexion:', e);
-
             return {
                 error: 'Error de conexion',
                 data: []
@@ -182,12 +228,14 @@ window.dm.ventas = (function () {
     }
 
     // Obtener estadisticas del dashboard
-    // KPIs, plato estrella y grafico de los ultimos 7 dias
     async function obtenerEstadisticasDashboard() {
+        const sb = obtenerCliente();
+        if (!sb) {
+            return { error: window.dm?.envError || 'Cliente Supabase bloqueado.' };
+        }
+
         try {
-            const { data, error } = await sb.rpc(
-                'fn_estadisticas_dashboard'
-            );
+            const { data, error } = await sb.rpc('fn_estadisticas_dashboard');
 
             if (error) {
                 console.error('Error al cargar estadisticas:', error);
@@ -202,16 +250,20 @@ window.dm.ventas = (function () {
 
         } catch (e) {
             console.error('Error de conexion:', e);
-
-            return {
-                error: 'Error al cargar estadisticas.'
-            };
+            return { error: 'Error al cargar estadisticas.' };
         }
     }
 
-    // Obtener historial completo de ventas
-    // Permite filtrar por fecha y/o forma de pago o consultar todas
+    // Obtener historial completo de ventas (con filtro por fecha y forma de pago)
     async function obtenerHistorial(fechaFiltro = null, formaPagoFiltro = null) {
+        const sb = obtenerCliente();
+        if (!sb) {
+            return {
+                error: window.dm?.envError || 'Cliente Supabase bloqueado.',
+                data: []
+            };
+        }
+
         try {
             let query = sb
                 .from('ventas')
@@ -234,12 +286,10 @@ window.dm.ventas = (function () {
                 .order('fecha', { ascending: false })
                 .order('hora', { ascending: false });
 
-            // Aplicar filtro de fecha solamente si se selecciono una fecha
             if (fechaFiltro) {
                 query = query.eq('fecha', fechaFiltro);
             }
 
-            // Aplicar filtro de método de pago si se especificó
             if (formaPagoFiltro && formaPagoFiltro !== 'todos') {
                 const pagoLimpio = String(formaPagoFiltro).trim().toLowerCase();
                 if (pagoLimpio === 'no_especificado') {
@@ -249,49 +299,10 @@ window.dm.ventas = (function () {
                 }
             }
 
-            let { data, error } = await query;
-
-            // Modo compatibilidad: si la columna forma_pago no existe aún en la base de datos (error 42703)
-            if (error && (error.code === '42703' || error.message?.includes('forma_pago'))) {
-                console.warn('Aviso: Columna forma_pago pendiente de migración en Supabase. Consultando historial sin forma_pago.');
-                let queryFallback = sb
-                    .from('ventas')
-                    .select(`
-                        id,
-                        origen,
-                        total,
-                        fecha,
-                        hora,
-                        pedido_origen,
-                        detalle_ventas (
-                            nombre_producto,
-                            variante,
-                            cantidad,
-                            precio_unitario,
-                            subtotal
-                        )
-                    `)
-                    .order('fecha', { ascending: false })
-                    .order('hora', { ascending: false });
-
-                if (fechaFiltro) {
-                    queryFallback = queryFallback.eq('fecha', fechaFiltro);
-                }
-
-                const respFallback = await queryFallback;
-                error = respFallback.error;
-                data = (respFallback.data || []).map(v => ({ ...v, forma_pago: null }));
-
-                // Si se solicitó un método específico (salvo no_especificado) y la columna no existe en BD,
-                // significa que aún no hay ventas registradas con dicho método en la base de datos
-                if (formaPagoFiltro && formaPagoFiltro !== 'todos' && formaPagoFiltro !== 'no_especificado') {
-                    data = [];
-                }
-            }
+            const { data, error } = await query;
 
             if (error) {
                 console.error('Error al obtener historial:', error);
-
                 return {
                     error: error.message,
                     data: []
@@ -304,7 +315,6 @@ window.dm.ventas = (function () {
 
         } catch (e) {
             console.error('Error de conexion:', e);
-
             return {
                 error: 'Error de conexion',
                 data: []
@@ -312,11 +322,14 @@ window.dm.ventas = (function () {
         }
     }
 
-    // Calcular el total de las ventas del historial
+    // Calcular el total de las ventas del historial en centavos enteros para evitar deriva de coma flotante
     function calcularTotalHistorial(ventas) {
-        return (ventas || []).reduce(function (acumulado, venta) {
-            return acumulado + parseFloat(venta.total || 0);
+        const totalCentavos = (ventas || []).reduce(function (acumulado, venta) {
+            const num = parseFloat(venta.total || 0);
+            if (!Number.isFinite(num)) return acumulado;
+            return acumulado + Math.round(num * 100);
         }, 0);
+        return Number((totalCentavos / 100).toFixed(2));
     }
 
     // Calcular el plato mas vendido
@@ -325,14 +338,10 @@ window.dm.ventas = (function () {
 
         (ventas || []).forEach(function (venta) {
             (venta.detalle_ventas || []).forEach(function (detalle) {
-
                 const nombre = detalle.nombre_producto;
                 const cantidad = Number(detalle.cantidad) || 0;
 
-                if (!nombre) {
-                    return;
-                }
-
+                if (!nombre) return;
                 conteo[nombre] = (conteo[nombre] || 0) + cantidad;
             });
         });
@@ -350,7 +359,6 @@ window.dm.ventas = (function () {
         return platoEstrella;
     }
 
-    // Funciones disponibles para las paginas
     return {
         registrarVentaPOS,
         obtenerVentasHoy,

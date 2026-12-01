@@ -1,9 +1,13 @@
 # Configuracion local de entorno y variables privadas
 js/env.js
+js/env.local.js
+js/env.prod.js
 js/config.js
 .env
 .env.local
 .env.*.local
+.env.production
+.env.remote
 
 # Metadatos temporales y de enlace local de Supabase CLI
 supabase/.temp/
@@ -15,6 +19,12 @@ supabase/.branches/
 *.iso
 *.dump
 backups/
+
+# Resultados temporales y capturas generadas por ejecuciones de pruebas locales
+tests/.results/
+tests/resultados/
+tests/capturas/
+*.test-result.json
 
 # Dependencias y caches generadas
 node_modules/
