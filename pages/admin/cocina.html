@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Cocina — D'Monster</title>
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="robots" content="noindex, nofollow">
+
+    <link rel="stylesheet" href="/css/admin-layout.css">
+    <link rel="stylesheet" href="/css/dashboard.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+</head>
+
+<body class="auth-pendiente">
+
+    <div class="dm-admin-shell">
+
+        <aside id="dm-sidebar-host"
+               class="dm-sidebar">
+        </aside>
+
+        <div class="dm-admin-main">
+
+            <header id="dm-topbar-host"
+                    class="dm-topbar">
+            </header>
+
+            <main class="dm-admin-content main-content">
+
+                <section id="seccion-cocina-aviso"
+                         class="seccion-cocina">
+
+                    <div class="cocina-cabecera">
+
+                        <div>
+
+                            <h2>Comandas de Preparación</h2>
+
+                            <p class="cocina-subtitulo">
+                                Cola unificada de preparación:
+                                Salón, Para Llevar y Pedidos Web
+                            </p>
+
+                        </div>
+
+                        <div class="cocina-acciones-cabecera">
+
+                            <div class="cocina-contadores-grupo">
+
+                                <span class="contador-item contador-pendiente">
+                                    🟡 Pendientes:
+
+                                    <strong id="contador-cocina-pendientes">
+                                        0
+                                    </strong>
+                                </span>
+
+                                <span class="contador-item contador-en-preparacion">
+                                    🔵 En preparación:
+
+                                    <strong id="contador-cocina-en-prep">
+                                        0
+                                    </strong>
+                                </span>
+
+                                <span class="contador-item contador-listo">
+                                    🟢 Listos:
+
+                                    <strong id="contador-cocina-listos">
+                                        0
+                                    </strong>
+                                </span>
+
+                                <span id="contador-comandas-cocina"
+                                      style="display:none;">
+                                    0
+                                </span>
+
+                            </div>
+
+                            <button type="button"
+                                    id="btn-actualizar-cocina"
+                                    class="btn-actualizar-cocina">
+
+                                🔄 Actualizar
+
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                    <div id="cocina-mensaje-estado"
+                         class="cocina-mensaje-estado"
+                         style="display:none;"
+                         role="status">
+                    </div>
+
+                    <div id="lista-comandas-cocina"
+                         class="lista-comandas-cocina"
+                         style="display:none;"
+                         aria-hidden="true">
+                    </div>
+
+                    <div id="cocina-cola-unificada-contenedor"
+                         class="cocina-cola-unificada">
+
+                        <div class="cocina-unificada-cabecera">
+
+                            <h3>
+                                🍽️ Cola Unificada de Cocina
+                                (Salón, Para Llevar y Web)
+                            </h3>
+
+                            <span id="cocina-unificada-contador"
+                                  class="contador-item contador-en-preparacion">
+                                0 lotes
+                            </span>
+
+                        </div>
+
+                        <div id="cocina-unificada-feedback"
+                             class="comanda-feedback"
+                             style="display:none;"
+                             role="status">
+                        </div>
+
+                        <div id="lista-cola-cocina-unificada"
+                             class="lista-comandas-cocina">
+                        </div>
+
+                    </div>
+
+                </section>
+
+            </main>
+
+        </div>
+
+    </div>
+
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+
+    <script src="/js/components/admin-layout.js"></script>
+
+    <script src="/js/services/productos-service.js"></script>
+    <script src="/js/services/ventas-service.js"></script>
+    <script src="/js/services/pedidos-service.js"></script>
+    <script src="/js/services/mesas-comandas-service.js"></script>
+
+    <script src="/js/pages/mesas-comandas.js"></script>
+    <script src="/js/pages/ventas.js"></script>
+
+    <script>
+
+        document.addEventListener(
+            'DOMContentLoaded',
+            async function () {
+
+                try {
+
+                    if (
+                        !window.dm?.auth ||
+                        !window.dm?.adminLayout
+                    ) {
+                        throw new Error(
+                            'Dependencias no disponibles.'
+                        );
+                    }
+
+                    const autorizado =
+                        await window.dm.auth.protegerPagina(
+                            'cocina'
+                        );
+
+                    if (!autorizado) {
+                        return;
+                    }
+
+                    await window.dm.adminLayout.inicializar({
+
+                        modulo: 'cocina',
+
+                        titulo: 'Cocina',
+
+                        rolesPermitidos: [
+                            'admin',
+                            'supervisor',
+                            'cocina'
+                        ]
+
+                    });
+
+                } catch (error) {
+
+                    console.error(
+                        'Error al iniciar cocina:',
+                        error
+                    );
+
+                }
+            }
+        );
+
+    </script>
+
+</body>
+</html>

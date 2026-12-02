@@ -1,39 +1,26 @@
-# Configuracion local de entorno y variables privadas
-js/env.js
-js/env.local.js
-js/env.prod.js
-js/config.js
+# Entornos y secretos
 .env
-.env.local
-.env.*.local
-.env.production
-.env.remote
-
-# Metadatos temporales y de enlace local de Supabase CLI
+.env.*
+js/core/env.local.js
+js/core/env.prod.js
 supabase/.temp/
-supabase/.branches/
 
-# Discos virtuales, contenedores, volcados y respaldos locales
-*.vhdx
-*.tar
-*.iso
-*.dump
-backups/
+# Java / Maven compilados
+target/
+**/target/
+*.class
+*.jar
+*.war
 
-# Resultados temporales y capturas generadas por ejecuciones de pruebas locales
-tests/.results/
-tests/resultados/
-tests/capturas/
-*.test-result.json
-
-# Dependencias y caches generadas
-node_modules/
-.npm/
-.cache/
-caches/
-
-# Archivos de sistema operativo y logs
-Thumbs.db
-desktop.ini
-.DS_Store
+# Logs, temporales, backups y evidencias
 *.log
+*.tmp
+*.bak
+*.dump
+*.sql.gz
+*.zip
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

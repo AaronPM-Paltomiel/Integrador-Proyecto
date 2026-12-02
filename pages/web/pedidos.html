@@ -1,0 +1,424 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Servicios y Pedidos - D'Monster</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="/css/pedidos.css">
+
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        .estado-pedido {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+            white-space: pre-line;
+            line-height: 1.6;
+        }
+
+        .estado-pedido.exito {
+            display: block;
+            background: #e7f7eb;
+            color: #17632d;
+            border: 1px solid #a4d9af;
+        }
+
+        .estado-pedido.error {
+            display: block;
+            background: #ffe9ec;
+            color: #9d1f33;
+            border: 1px solid #edb7c0;
+        }
+
+        .total-pedido {
+            background: #1a1a2e;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 18px 0;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-align: right;
+        }
+
+        .controles-extra select {
+            max-width: 100%;
+        }
+
+        .botones-contenedor button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+    </style>
+    <style>
+        .campo-obligatorio { color: #e94560; font-weight: 700; margin-left: 2px; }
+        .campo-celular-pe {
+            display: flex;
+            align-items: stretch;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff;
+            transition: border-color 0.2s;
+        }
+        .campo-celular-pe:focus-within { border-color: #e94560; }
+        .campo-celular-pe.campo-invalido,
+        input.campo-invalido { border-color: #dc3545 !important; }
+        .prefijo-celular-pe {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0 12px;
+            background: #f4f5f7;
+            color: #1a1a2e;
+            font-weight: 700;
+            font-size: 0.95rem;
+            border-right: 1px solid #ddd;
+            user-select: none;
+            white-space: nowrap;
+        }
+        .campo-celular-pe input {
+            border: none !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+            flex: 1;
+            min-width: 0;
+            outline: none;
+        }
+        .mensaje-error-campo {
+            display: none;
+            color: #dc3545;
+            font-size: 0.82rem;
+            margin-top: 4px;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+        .mensaje-error-campo.visible { display: block; }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="cabecera-contenido">
+            <img src="/assets/img/marca/logo.png" alt="Logo de D'Monster">
+
+            <div>
+                <h1>D'MONSTER</h1>
+                <h2>IDENTIDAD ES SABOR</h2>
+            </div>
+        </div>
+    </header>
+
+    <nav class="menu" id="nav-principal">
+        <span class="icono-menu" id="boton-menu">
+            &#9776;
+        </span>
+
+        <div class="enlaces-nav" id="enlaces-nav">
+            <a href="/index.html">Inicio</a>
+            <a href="/pages/web/nosotros.html">Acerca</a>
+            <a href="/pages/web/pedidos.html">Servicios</a>
+            <a href="/pages/web/menu.html">Menu</a>
+            <a href="/pages/web/contacto.html">Contacto</a>
+        </div>
+    </nav>
+
+    <main>
+        <hr>
+
+        <section id="servicios-pedidos">
+
+            <div class="info-servicios">
+                <p class="etiqueta">NUESTROS SERVICIOS</p>
+
+                <h2>PIDE EL VERDADERO</h2>
+                <h3>¡SABOR URBANO!</h3>
+
+                <p>
+                    Llevamos el barrio y la sazón directamente
+                    hasta la puerta de tu casa. Nuestros envíos
+                    se realizan con un empaque térmico especial
+                    para que tus platos lleguen perfectos.
+                </p>
+
+                <div class="detalles-servicio">
+                    <h4>Zonas y Cobertura</h4>
+
+                    <p>
+                        Atendemos delivery en Ica Centro,
+                        San Joaquín, Parcona, La Tinguiña
+                        y Subtanjalla.
+                    </p>
+
+                    <h4>Facilidad de Pago</h4>
+
+                    <p>
+                        Aceptamos pagos mediante Yape,
+                        Plin y efectivo.
+                    </p>
+                </div>
+            </div>
+
+            <div class="form-pedidos">
+
+                <form id="form-pedido">
+
+                    <fieldset>
+                        <legend>Arma tu Pedido</legend>
+
+                        <label for="cliente-nombre">
+                            Tu Nombre Completo:<span class="campo-obligatorio" aria-hidden="true">*</span>
+                        </label>
+
+                        <input
+                            type="text"
+                            id="cliente-nombre"
+                            name="cliente_nombre"
+                            placeholder="Ej: José Luis Muñoz García"
+                            minlength="3"
+                            maxlength="120"
+                            autocomplete="name"
+                            aria-describedby="error-cliente-nombre"
+                            required
+                        >
+                        <small id="error-cliente-nombre" class="mensaje-error-campo" role="alert" aria-live="polite"></small>
+
+                        <div class="fila-formulario">
+
+                            <div>
+                                <label for="cliente-telefono">
+                                    Celular / WhatsApp (Perú):<span class="campo-obligatorio" aria-hidden="true">*</span>
+                                </label>
+
+                                <div class="campo-celular-pe">
+                                    <span class="prefijo-celular-pe" aria-label="Código de país Perú +51">🇵🇪 +51</span>
+                                    <input
+                                        type="tel"
+                                        id="cliente-telefono"
+                                        name="cliente_telefono"
+                                        placeholder="987654321"
+                                        inputmode="numeric"
+                                        autocomplete="tel-national"
+                                        maxlength="16"
+                                        aria-describedby="error-cliente-telefono"
+                                        required
+                                    >
+                                </div>
+                                <small id="error-cliente-telefono" class="mensaje-error-campo" role="alert" aria-live="polite"></small>
+                            </div>
+
+                            <div>
+                                <label for="cliente-distrito">
+                                    Distrito de Destino:
+                                </label>
+
+                                <select
+                                    id="cliente-distrito"
+                                    name="distrito"
+                                    required
+                                >
+                                    <option value="">
+                                        Selecciona tu zona
+                                    </option>
+
+                                    <option value="Ica Centro">
+                                        Ica Centro
+                                    </option>
+
+                                    <option value="San Joaquin">
+                                        San Joaquín
+                                    </option>
+
+                                    <option value="Parcona">
+                                        Parcona
+                                    </option>
+
+                                    <option value="La Tinguina">
+                                        La Tinguiña
+                                    </option>
+
+                                    <option value="Subtanjalla">
+                                        Subtanjalla
+                                    </option>
+                                </select>
+                            </div>
+
+                        </div>
+
+                        <label for="cliente-direccion">
+                            Dirección Exacta de Entrega:
+                        </label>
+
+                        <input
+                            type="text"
+                            id="cliente-direccion"
+                            name="direccion"
+                            placeholder="Ej: Av. Grau 145, frente al parque"
+                            minlength="5"
+                            required
+                        >
+
+                        <label
+                            class="seccion-titulo-form"
+                            style="margin-top:30px;"
+                        >
+                            Selecciona tus platos:
+                        </label>
+
+                        <!-- Productos cargados desde Supabase -->
+                        <div class="caja-scroll-menu">
+
+                            <div class="categoria-separador">
+                                1. ENTRADAS
+                            </div>
+                            <div
+                                class="rejilla-platos"
+                                id="pedidos-entradas"
+                            ></div>
+
+                            <div class="categoria-separador">
+                                2. PLATOS PRINCIPALES
+                            </div>
+                            <div
+                                class="rejilla-platos"
+                                id="pedidos-platos"
+                            ></div>
+
+                            <div class="categoria-separador">
+                                3. POSTRES Y DULCES
+                            </div>
+                            <div
+                                class="rejilla-platos"
+                                id="pedidos-postres"
+                            ></div>
+
+                            <div class="categoria-separador">
+                                4. BEBIDAS
+                            </div>
+                            <div
+                                class="rejilla-platos"
+                                id="pedidos-bebidas"
+                            ></div>
+
+                        </div>
+
+                        <div class="total-pedido">
+                            Total estimado:
+                            <span id="total-pedido">
+                                S/ 0.00
+                            </span>
+                        </div>
+
+                        <label class="seccion-titulo-form">
+                            Forma de Pago:
+                        </label>
+
+                        <div class="opciones-pago">
+
+                            <label class="radio-label">
+                                <input
+                                    type="radio"
+                                    name="pago"
+                                    value="yape"
+                                    checked
+                                >
+                                Yape
+                            </label>
+
+                            <label class="radio-label">
+                                <input
+                                    type="radio"
+                                    name="pago"
+                                    value="plin"
+                                >
+                                Plin
+                            </label>
+
+                            <label class="radio-label">
+                                <input
+                                    type="radio"
+                                    name="pago"
+                                    value="efectivo"
+                                >
+                                Efectivo
+                            </label>
+
+                        </div>
+
+                        <label for="notas-pedido">
+                            Indicaciones adicionales:
+                        </label>
+
+                        <textarea
+                            id="notas-pedido"
+                            name="notas"
+                            rows="3"
+                            placeholder="Ej: Sin ají, traer vuelto de S/ 50..."
+                        ></textarea>
+
+                    </fieldset>
+
+                    <div class="botones-contenedor">
+                        <input
+                            type="reset"
+                            id="btn-limpiar-pedido"
+                            value="Limpiar Todo"
+                        >
+
+                        <button
+                            type="submit"
+                            id="btn-enviar-pedido"
+                            disabled
+                        >
+                            Cargando carta...
+                        </button>
+                    </div>
+
+                    <div
+                        id="estado-pedido"
+                        class="estado-pedido"
+                        role="status"
+                        aria-live="polite"
+                    ></div>
+
+                </form>
+
+            </div>
+
+        </section>
+
+        <hr>
+    </main>
+
+    <footer>
+        <p>
+            &copy; 2026
+            <strong>D'MONSTER</strong>
+            - IDENTIDAD ES SABOR
+        </p>
+    </footer>
+
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/services/productos-service.js"></script>
+    <script src="/js/services/pedidos-service.js"></script>
+    <script src="/js/pages/pedidos.js"></script>
+
+    <script>
+        document.getElementById('boton-menu')
+            .addEventListener('click', function () {
+                document.getElementById('enlaces-nav')
+                    .classList.toggle('nav-abierto');
+            });
+    </script>
+
+</body>
+</html>

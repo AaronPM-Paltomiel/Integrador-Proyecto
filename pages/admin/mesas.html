@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Mesas y Comandas — D'Monster</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="stylesheet" href="/css/admin-layout.css">
+    <link rel="stylesheet" href="/css/dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="auth-pendiente">
+    <div class="dm-admin-shell">
+        <aside id="dm-sidebar-host" class="dm-sidebar"></aside>
+        <div class="dm-admin-main">
+            <header id="dm-topbar-host" class="dm-topbar"></header>
+            <main class="dm-admin-content main-content">
+            <section
+                id="seccion-mesas-comandas"
+                class="seccion-mesas-comandas"
+            >
+                <div class="mesas-cabecera">
+                    <div>
+                        <h2>Salón: Mesas y Comandas</h2>
+                        <p class="mesas-subtitulo">
+                            Estado en vivo desde Supabase · Apertura, borradores y envío a cocina
+                        </p>
+                    </div>
+                    <div class="mesas-acciones-cabecera">
+                        <span id="mesas-ultima-actualizacion" class="mesas-timestamp"></span>
+                        <span id="mesas-estado-carga" class="mesas-carga-badge" style="display: none;">⏳ Cargando...</span>
+                        <input
+                            type="text"
+                            id="input-referencia-nueva-mesa"
+                            class="input-referencia-mesa"
+                            placeholder="Ref. cliente (opcional)"
+                            maxlength="60"
+                        >
+                        <button
+                            type="button"
+                            id="btn-refrescar-mesas"
+                            class="btn-mesa-secundario"
+                        >
+                            🔄 Actualizar Mesas
+                        </button>
+                        <button
+                            type="button"
+                            id="btn-abrir-para-llevar-comanda"
+                            class="btn-mesa-primario"
+                            data-accion-mutacion="true"
+                        >
+                            🛍️ Comanda Para Llevar
+                        </button>
+                    </div>
+                </div>
+
+                <div id="mesas-resumen-contadores" class="mesas-resumen-contadores"></div>
+                <div id="mesas-banner-error" class="mesas-banner-error" style="display: none;" role="alert"></div>
+                <div id="mesas-banner-pendientes" class="mesas-banner-pendientes" style="display: none;"></div>
+
+                <!-- FASE 6D: LOTES LISTOS PARA ENTREGA EN SALÓN Y PARA LLEVAR -->
+                <div id="salon-lotes-listos-contenedor" class="salon-lotes-listos" style="display: none;">
+                    <h4>🔔 Lotes Listos en Cocina para Retirar / Entregar</h4>
+                    <div id="lista-salon-lotes-listos" class="lista-salon-lotes-listos"></div>
+                </div>
+                <div id="salon-para-llevar-contenedor" class="salon-para-llevar" style="display: none;">
+                    <h4>🛍️ Comandas Para Llevar Activas (Cocina)</h4>
+                    <div id="lista-salon-para-llevar" class="lista-salon-para-llevar"></div>
+                </div>
+
+                <div id="grid-mesas-estado" class="grid-mesas-estado">
+                    <div class="mesas-vacio">Cargando estado de mesas...</div>
+                </div>
+
+                <!-- PANEL DE COMANDA ACTIVA (FASE 6B) -->
+                <div id="panel-comanda-activa" class="panel-comanda-activa" style="display: none;">
+                    <div class="panel-comanda-cabecera">
+                        <div>
+                            <h3 id="comanda-titulo-mesa">Mesa — Comanda</h3>
+                            <p id="comanda-referencia-texto" class="comanda-referencia-texto"></p>
+                        </div>
+                        <div class="panel-comanda-cabecera-der">
+                            <span id="comanda-badge-estado" class="badge-estado-comanda">Abierta</span>
+                            <button type="button" id="btn-refrescar-comanda" class="btn-mesa-secundario btn-sm">🔄 Refrescar</button>
+                            <button type="button" id="btn-cerrar-panel-comanda" class="btn-mesa-secundario btn-sm">✕ Cerrar</button>
+                        </div>
+                    </div>
+
+                    <div class="comanda-totales-barra">
+                        <span>Total acumulado: <strong id="comanda-total-acumulado">S/ 0.00</strong></span>
+                        <span>Borradores: <strong id="comanda-count-borradores">0</strong></span>
+                        <span>Enviados a cocina: <strong id="comanda-count-enviados">0</strong></span>
+                    </div>
+
+                    <div id="comanda-feedback" class="comanda-feedback" style="display: none;" role="status"></div>
+                    <div id="comanda-aviso-no-abierta" class="comanda-aviso-no-abierta" style="display: none;"></div>
+
+                    <form id="form-agregar-item-comanda" class="form-agregar-item-comanda">
+                        <div class="campo-comanda">
+                            <label for="select-producto-comanda">Platillo</label>
+                            <select id="select-producto-comanda" required>
+                                <option value="">-- Seleccionar platillo --</option>
+                            </select>
+                        </div>
+                        <div class="campo-comanda">
+                            <label for="select-variante-comanda">Variante / Porción</label>
+                            <select id="select-variante-comanda" disabled>
+                                <option value="">Seleccione un platillo</option>
+                            </select>
+                        </div>
+                        <div class="campo-comanda campo-cantidad">
+                            <label for="input-cantidad-comanda">Cantidad</label>
+                            <input type="number" id="input-cantidad-comanda" min="1" max="50" value="1" required>
+                        </div>
+                        <div class="campo-comanda">
+                            <label for="input-observaciones-comanda">Observaciones</label>
+                            <input type="text" id="input-observaciones-comanda" maxlength="120" placeholder="Ej. sin ají, término medio">
+                        </div>
+                        <div class="campo-comanda campo-boton">
+                            <button type="submit" id="btn-agregar-item-comanda" class="btn-mesa-primario" data-accion-mutacion="true">
+                                ➕ Agregar a Borrador
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="comanda-columnas">
+                        <div class="comanda-subpanel subpanel-borradores">
+                            <div class="subpanel-cabecera">
+                                <h4>📝 Borradores (Editables antes de enviar)</h4>
+                                <button
+                                    type="button"
+                                    id="btn-enviar-cocina"
+                                    class="btn-mesa-enviar-cocina"
+                                    data-accion-mutacion="true"
+                                    disabled
+                                >
+                                    🍳 Enviar Borradores a Cocina (0)
+                                </button>
+                            </div>
+                            <div id="lista-items-borrador" class="lista-items-comanda"></div>
+                        </div>
+
+                        <div class="comanda-subpanel subpanel-enviados">
+                            <div class="subpanel-cabecera">
+                                <h4>🍳 Enviados a Cocina (Solo Lectura)</h4>
+                            </div>
+                            <div id="lista-items-enviados" class="lista-items-comanda"></div>
+                        </div>
+                    </div>
+
+                    <!-- FASE 6C: CUENTA, COBRO, CANCELACIÓN Y LIBERACIÓN -->
+                    <div id="panel-cuenta-cobro-comanda" class="panel-cuenta-cobro">
+                        <div class="cuenta-cobro-cabecera">
+                            <h4>💳 Cuenta, Cobro y Liberación</h4>
+                            <span id="cuenta-cobro-estado-texto" class="cuenta-cobro-estado-texto"></span>
+                        </div>
+                        <div id="cuenta-cobro-acciones-abierta" class="cuenta-cobro-bloque" style="display: none;">
+                            <button type="button" id="btn-solicitar-cuenta" class="btn-mesa-consultar" data-accion-mutacion="true">
+                                🧾 Solicitar Cuenta
+                            </button>
+                            <div class="cancelacion-inline">
+                                <input type="text" id="input-motivo-cancelacion" class="input-motivo-inline" placeholder="Motivo de cancelación (mín. 3 caracteres)" maxlength="120">
+                                <button type="button" id="btn-cancelar-comanda" class="btn-mesa-peligro" data-accion-mutacion="true">
+                                    ✕ Cancelar Comanda
+                                </button>
+                            </div>
+                        </div>
+                        <div id="cuenta-cobro-acciones-cuenta" class="cuenta-cobro-bloque" style="display: none;">
+                            <div class="cobro-resumen-autorizado">
+                                <span>Importe definitivo del servidor: <strong id="cobro-importe-definitivo">S/ 0.00</strong></span>
+                                <small id="cobro-firma-resumen" class="cobro-firma-resumen"></small>
+                            </div>
+                            <div id="grupo-pago-comanda" class="grupo-metodos-pago">
+                                <label class="btn-opcion-pago"><input type="radio" name="metodo_pago_comanda" value="Efectivo" checked><span class="pago-etiqueta">💵 Efectivo</span></label>
+                                <label class="btn-opcion-pago"><input type="radio" name="metodo_pago_comanda" value="Tarjeta"><span class="pago-etiqueta">💳 Tarjeta</span></label>
+                                <label class="btn-opcion-pago"><input type="radio" name="metodo_pago_comanda" value="Yape"><span class="pago-etiqueta">📱 Yape</span></label>
+                                <label class="btn-opcion-pago"><input type="radio" name="metodo_pago_comanda" value="Plin"><span class="pago-etiqueta">📲 Plin</span></label>
+                            </div>
+                            <label id="wrap-confirmar-cocina-cobro" class="chk-confirmar-cocina" style="display: none;">
+                                <input type="checkbox" id="chk-confirmar-cocina-pendiente">
+                                <span>⚠️ Existen lotes pendientes en cocina; confirmo explícitamente cobrar la comanda.</span>
+                            </label>
+                            <div id="aviso-cobro-incierto-bloqueado" class="comanda-aviso-no-abierta" style="display: none;"></div>
+                            <div class="cobro-botones-fila">
+                                <button type="button" id="btn-validar-pago-digital-comanda" class="btn-mesa-consultar" style="display: none;">
+                                    📱 Validar Pago Yape / Plin (QR)
+                                </button>
+                                <button type="button" id="btn-cobrar-comanda" class="btn-mesa-enviar-cocina" data-accion-mutacion="true">
+                                    💳 Confirmar Cobro
+                                </button>
+                                <button type="button" id="btn-reabrir-cuenta" class="btn-mesa-secundario" data-accion-mutacion="true">
+                                    🔓 Reabrir Cuenta
+                                </button>
+                            </div>
+                        </div>
+                        <div id="cuenta-cobro-acciones-pagada" class="cuenta-cobro-bloque" style="display: none;">
+                            <div id="comanda-cobro-confirmado" class="comanda-feedback feedback-ok"></div>
+                            <button type="button" id="btn-liberar-mesa" class="btn-mesa-primario" data-accion-mutacion="true">
+                                🪑 Liberar Mesa
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- FASE 6D: ADMINISTRACIÓN DE MESAS Y CONFIGURACIÓN (SOLO ADMIN) -->
+                <div id="panel-admin-mesas" class="panel-admin-mesas" style="display: none;">
+                    <div class="panel-admin-cabecera">
+                        <div>
+                            <h3>⚙️ Administración de Mesas y Módulo</h3>
+                            <p class="mesas-subtitulo">Alta, edición, activación/desactivación optimista y bloqueo de venta directa</p>
+                        </div>
+                        <div class="admin-config-modulo">
+                            <span id="admin-flag-estado-texto" class="badge-estado-comanda badge-comanda-abierta">Bloqueo POS mesas: —</span>
+                            <button type="button" id="btn-toggle-flag-mesas" class="btn-mesa-secundario btn-sm" data-accion-mutacion="true">
+                                Cambiar Bloqueo POS
+                            </button>
+                        </div>
+                    </div>
+                    <div id="admin-mesas-feedback" class="comanda-feedback" style="display: none;" role="alert"></div>
+                    <form id="form-admin-mesa" class="form-admin-mesa">
+                        <input type="hidden" id="admin-mesa-id">
+                        <input type="hidden" id="admin-mesa-version">
+                        <div class="campo-comanda">
+                            <label for="admin-mesa-numero">Número (1-99)</label>
+                            <input type="number" id="admin-mesa-numero" min="1" max="99" required>
+                        </div>
+                        <div class="campo-comanda">
+                            <label for="admin-mesa-nombre">Nombre</label>
+                            <input type="text" id="admin-mesa-nombre" maxlength="40" placeholder="Ej. Mesa Terraza 1" required>
+                        </div>
+                        <div class="campo-comanda">
+                            <label for="admin-mesa-capacidad">Capacidad</label>
+                            <input type="number" id="admin-mesa-capacidad" min="1" max="30" value="4" required>
+                        </div>
+                        <div class="campo-comanda">
+                            <label for="admin-mesa-zona">Zona</label>
+                            <input type="text" id="admin-mesa-zona" maxlength="30" value="Salón" required>
+                        </div>
+                        <div class="campo-comanda">
+                            <label for="admin-mesa-orden">Orden</label>
+                            <input type="number" id="admin-mesa-orden" min="1" max="999" value="11" required>
+                        </div>
+                        <div class="campo-comanda campo-chk-admin">
+                            <label><input type="checkbox" id="admin-mesa-activa" checked> Activa</label>
+                        </div>
+                        <div class="campo-comanda campo-boton-admin">
+                            <button type="submit" id="btn-admin-guardar-mesa" class="btn-mesa-primario btn-sm" data-accion-mutacion="true">💾 Guardar Mesa</button>
+                            <button type="button" id="btn-admin-nueva-mesa" class="btn-mesa-secundario btn-sm">Limpiar</button>
+                        </div>
+                    </form>
+                    <div id="admin-mesas-tabla-contenedor" class="admin-mesas-tabla-contenedor"></div>
+                </div>
+            </section>
+            </main>
+        </div>
+    </div>
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+    <script src="/js/components/admin-layout.js"></script>
+    <script src="/js/services/productos-service.js"></script>
+    <script src="/js/services/mesas-comandas-service.js"></script>
+    <script src="/js/services/pagos-digitales-service.js"></script>
+    <script src="/js/pages/pagos-digitales.js"></script>
+    <script src="/js/pages/mesas-comandas.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.dm && window.dm.adminLayout) {
+                window.dm.adminLayout.inicializar({
+                    modulo: 'mesas',
+                    titulo: 'Mesas y Comandas',
+                    rolesPermitidos: ["admin","supervisor","cajero"]
+                });
+            }
+        });
+    </script>
+</body>
+</html>

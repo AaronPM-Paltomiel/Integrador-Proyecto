@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Mensajes de Contacto — D'Monster</title>
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="robots"
+          content="noindex, nofollow">
+
+    <link rel="stylesheet" href="/css/dashboard.css">
+
+    <link rel="stylesheet" href="/css/admin-layout.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+</head>
+
+<body class="auth-pendiente">
+
+    <div class="dm-admin-shell"
+         id="mensajes-shell"
+         hidden>
+
+        <aside id="dm-sidebar-host"
+               class="dm-sidebar">
+        </aside>
+
+        <div class="dm-admin-main">
+
+            <header id="dm-topbar-host"
+                    class="dm-topbar">
+            </header>
+
+            <main class="dm-admin-content main-content"
+                  id="contenedor-mensajes">
+            </main>
+
+        </div>
+
+    </div>
+
+    <p id="mensajes-estado"
+       class="dm-estado-inicial"
+       role="status">
+
+        Verificando acceso del personal...
+
+    </p>
+
+    <!-- configuracion -->
+
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+
+    <!-- layout administrativo -->
+
+    <script src="/js/components/admin-layout.js"></script>
+
+    <!-- servicios de contacto -->
+
+    <script src="/js/services/contacto-service.js"></script>
+
+    <!-- controlador de mensajes -->
+
+    <script src="/js/pages/contacto.js"></script>
+
+    <script>
+
+        document.addEventListener(
+            'DOMContentLoaded',
+            async function () {
+
+                const shell = document.getElementById(
+                    'mensajes-shell'
+                );
+
+                const estado = document.getElementById(
+                    'mensajes-estado'
+                );
+
+                try {
+
+                    // verificar dependencias
+
+                    if (
+                        !window.dm?.auth ||
+                        !window.dm?.adminLayout ||
+                        !window.dm?.contactoUi
+                    ) {
+
+                        throw new Error(
+                            'Dependencias del modulo no disponibles.'
+                        );
+                    }
+
+                    // verificar acceso administrativo
+
+                    const autorizado =
+                        await window.dm.auth.protegerPagina(
+                            'admin'
+                        );
+
+                    if (!autorizado) {
+
+                        estado.textContent =
+                            'Acceso no autorizado.';
+
+                        return;
+                    }
+
+                    // inicializar sidebar y encabezado
+
+                    const perfil =
+                        await window.dm.adminLayout.inicializar({
+
+                            modulo: 'mensajes',
+
+                            titulo: 'Mensajes de Contacto',
+
+                            rolesPermitidos: [
+                                'admin'
+                            ]
+
+                        });
+
+                    if (
+                        !perfil ||
+                        perfil.activo !== true ||
+                        perfil.rol !== 'admin'
+                    ) {
+
+                        estado.textContent =
+                            'Acceso no autorizado.';
+
+                        return;
+                    }
+
+                    // inicializar bandeja de mensajes
+
+                    const iniciado =
+                        await window.dm.contactoUi.inicializar();
+
+                    if (!iniciado) {
+
+                        throw new Error(
+                            'No se pudo inicializar la bandeja.'
+                        );
+                    }
+
+                    // mostrar modulo autorizado
+
+                    shell.hidden = false;
+
+                    estado.hidden = true;
+
+                    document.body.classList.remove(
+                        'auth-pendiente'
+                    );
+
+                    // cargar mensajes y redes sociales
+
+                    await window.dm.contactoUi.cargarTodo();
+
+                } catch (error) {
+
+                    shell.hidden = true;
+
+                    estado.hidden = false;
+
+                    estado.textContent =
+                        'No se pudo inicializar el modulo de mensajes.';
+
+                    document.body.classList.remove(
+                        'auth-pendiente'
+                    );
+
+                    console.error(
+                        'Error al inicializar mensajes:',
+                        error
+                    );
+                }
+            }
+        );
+
+    </script>
+
+</body>
+
+</html>

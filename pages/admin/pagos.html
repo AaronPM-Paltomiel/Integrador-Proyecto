@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Pagos Yape / Plin — D'Monster</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="stylesheet" href="/css/admin-layout.css">
+    <link rel="stylesheet" href="/css/dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="auth-pendiente">
+    <div class="dm-admin-shell">
+        <aside id="dm-sidebar-host" class="dm-sidebar"></aside>
+        <div class="dm-admin-main">
+            <header id="dm-topbar-host" class="dm-topbar"></header>
+            <main class="dm-admin-content main-content">
+            <section id="seccion-pagos-digitales-supervisor" class="seccion-mesas-comandas" style="display: none;">
+                <div class="mesas-cabecera">
+                    <div>
+                        <h2>📱 Validación de Pagos Digitales (Yape / Plin)</h2>
+                        <p class="mesas-subtitulo">Revisión humana de abonos bancarios antes de confirmar ventas digitales</p>
+                    </div>
+                    <div class="mesas-acciones-cabecera">
+                        <select id="filtro-pd-estado" class="input-referencia-mesa">
+                            <option value="pendiente_validacion">Pendientes</option>
+                            <option value="aprobado">Aprobados</option>
+                            <option value="rechazado">Rechazados</option>
+                            <option value="consumido">Aplicados a venta</option>
+                            <option value="todos">Todos</option>
+                        </select>
+                        <select id="filtro-pd-metodo" class="input-referencia-mesa">
+                            <option value="todos">Yape y Plin</option>
+                            <option value="yape">Solo Yape</option>
+                            <option value="plin">Solo Plin</option>
+                        </select>
+                        <button type="button" id="btn-refrescar-bandeja-pd" class="btn-mesa-secundario">🔄 Actualizar</button>
+                    </div>
+                </div>
+                <div class="mesas-resumen-contadores">
+                    <span class="mesa-contador c-ocup">⏳ Pendientes: <strong id="pd-cnt-pendientes">0</strong></span>
+                    <span class="mesa-contador c-disp">✅ Aprobados: <strong id="pd-cnt-aprobados">0</strong></span>
+                    <span class="mesa-contador c-liberar">✕ Rechazados: <strong id="pd-cnt-rechazados">0</strong></span>
+                </div>
+                <div id="bandeja-pd-feedback" class="comanda-feedback" style="display: none;" role="status"></div>
+                <div id="lista-bandeja-pagos-digitales" class="lista-bandeja-pd"></div>
+
+                <!-- CONFIGURACIÓN ADMINISTRATIVA DE QR PERSONALES (SOLO ADMIN) -->
+                <div id="panel-admin-qr-pagos" class="panel-admin-mesas" style="display: none;">
+                    <div class="panel-admin-cabecera">
+                        <div>
+                            <h3>⚙️ Configuración de Códigos QR (Yape / Plin)</h3>
+                            <p class="mesas-subtitulo">Carga y reemplaza tus imágenes QR sin editar código fuente</p>
+                        </div>
+                    </div>
+                    <div id="aviso-qr-entorno-local" class="comanda-aviso-no-abierta" style="display: none;">
+                        ⚠️ <strong>Advertencia de entorno local:</strong> si cargas un código QR personal real, escanearlo desde una app bancaria puede realizar una transferencia de dinero real.
+                    </div>
+                    <div id="admin-qr-feedback" class="comanda-feedback" style="display: none;" role="status"></div>
+                    <div id="grid-admin-qr-pagos" class="grid-admin-qr"></div>
+                </div>
+            </section>
+            <section
+                class="seccion-pedidos"
+                id="seccion-pedidos"
+            >
+
+                <div class="pedidos-cabecera">
+
+                    <h2>Pedidos por la Web</h2>
+
+                    <div class="filtros-pedidos">
+
+                        <button
+                            class="btn-filtro filtro-activo"
+                            data-filtro="todos"
+                            type="button"
+                        >
+                            Todos
+                        </button>
+
+                        <button
+                            class="btn-filtro"
+                            data-filtro="pendientes"
+                            type="button"
+                        >
+                            🟡 Pendientes
+                        </button>
+
+                        <button
+                            class="btn-filtro"
+                            data-filtro="despachados"
+                            type="button"
+                        >
+                            🟢 Despachados
+                        </button>
+
+                        <button
+                            class="btn-filtro"
+                            data-filtro="no-concretados"
+                            type="button"
+                        >
+                            🔴 No concretados
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <div
+                    id="lista-pedidos"
+                    class="lista-pedidos"
+                >
+                    <p class="sin-pedidos">
+                        Cargando pedidos desde Supabase...
+                    </p>
+                </div>
+
+            </section>
+            </main>
+        </div>
+    </div>
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+    <script src="/js/components/admin-layout.js"></script>
+    <script src="/js/services/pagos-digitales-service.js"></script>
+    <script src="/js/pages/pagos-digitales.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.dm && window.dm.adminLayout) {
+                window.dm.adminLayout.inicializar({
+                    modulo: 'pagos',
+                    titulo: 'Pagos Yape / Plin',
+                    rolesPermitidos: ["admin","supervisor"]
+                });
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+services:
+  dmonster-health-java:
+    image: eclipse-temurin:17-jre-alpine
+    container_name: dmonster-health-java
+    restart: unless-stopped
+    mem_limit: 96m
+    memswap_limit: 128m
+    environment:
+      PORT: "8081"
+      CONNECT_TIMEOUT_MS: "3500"
+      REQUEST_TIMEOUT_MS: "5000"
+      FRONTEND_URL: "http://dmonster-nginx/login.html"
+      SUPABASE_REST_URL: "https://xzlqxfzapwhwmzbxjtsa.supabase.co/rest/v1/productos?select=id&limit=1"
+      SUPABASE_AUTH_URL: "https://xzlqxfzapwhwmzbxjtsa.supabase.co/auth/v1/health"
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_HhRXnZFdJwz_EEhTbwWl-A_1NauSUg7"
+    volumes:
+      - "/mnt/e/OneDrive/Escritorio/Taller de Programacion Web/services/dmonster-health-java/target/dmonster-health-java-1.0.0.jar:/app/dmonster-health-java-1.0.0.jar:ro"
+    command: ["java", "-Xms24m", "-Xmx64m", "-jar", "/app/dmonster-health-java-1.0.0.jar"]
+    networks:
+      - supabase_network_dmonster-local
+
+  dmonster-nginx:
+    image: nginx:1.27-alpine
+    container_name: dmonster-nginx
+    restart: unless-stopped
+    mem_limit: 48m
+    depends_on:
+      - dmonster-health-java
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - "/mnt/e/Desarrollo/despliegue/dmonster-frontend-dist:/usr/share/nginx/html:ro"
+      - "/mnt/e/OneDrive/Escritorio/Taller de Programacion Web/infra/despliegue/nginx.conf:/etc/nginx/nginx.conf:ro"
+      - "/mnt/e/Desarrollo/evidencias/dmonster/rubrica/despliegue/nginx-logs:/var/log/nginx"
+    networks:
+      - supabase_network_dmonster-local
+
+networks:
+  supabase_network_dmonster-local:
+    external: true

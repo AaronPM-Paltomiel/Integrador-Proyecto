@@ -1,0 +1,56 @@
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:1.23.16
+    container_name: dmonster-uptime-kuma
+    restart: unless-stopped
+    mem_limit: 384m
+    memswap_limit: 512m
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+    networks:
+      - supabase_network_dmonster-local
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend-test:
+    image: node:20-alpine
+    container_name: dmonster-frontend-test
+    restart: unless-stopped
+    mem_limit: 48m
+    working_dir: /app
+    command: ["node", "/app/infra/monitoreo/static-frontend-server.mjs"]
+    ports:
+      - "127.0.0.1:5500:5500"
+    volumes:
+      - "/mnt/e/OneDrive/Escritorio/Taller de Programacion Web:/app:ro"
+    networks:
+      - supabase_network_dmonster-local
+
+  alert-webhook:
+    image: node:20-alpine
+    container_name: dmonster-alert-webhook
+    restart: unless-stopped
+    mem_limit: 48m
+    environment:
+      ALERT_LOG_FILE: /evidencias/alertas-recibidas.jsonl
+    command: ["node", "/app/infra/monitoreo/webhook-receptor.mjs"]
+    ports:
+      - "127.0.0.1:3901:3901"
+    volumes:
+      - "/mnt/e/OneDrive/Escritorio/Taller de Programacion Web:/app:ro"
+      - "/mnt/e/Desarrollo/evidencias/dmonster/rubrica/monitoreo/fase-m2-m4:/evidencias"
+    networks:
+      - supabase_network_dmonster-local
+
+volumes:
+  uptime_kuma_data:
+    name: dmonster_uptime_kuma_data
+
+networks:
+  supabase_network_dmonster-local:
+    external: true

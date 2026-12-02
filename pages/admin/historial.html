@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Historial de Ventas — D'Monster</title>
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="robots" content="noindex, nofollow">
+
+    <link rel="stylesheet" href="/css/dashboard.css">
+    <link rel="stylesheet" href="/css/admin-layout.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+</head>
+
+<body class="auth-pendiente">
+
+    <div class="dm-admin-shell" id="historial-shell" hidden>
+
+        <aside id="dm-sidebar-host"
+               class="dm-sidebar">
+        </aside>
+
+        <div class="dm-admin-main">
+
+            <header id="dm-topbar-host"
+                    class="dm-topbar">
+            </header>
+
+            <main class="dm-admin-content main-content">
+
+                <section class="panel-tabla historial-panel">
+
+                    <div class="historial-cabecera">
+
+                        <h2>Historial Completo de Ventas</h2>
+
+                        <div class="fecha-actual"
+                             id="fecha-actual">
+                        </div>
+
+                    </div>
+
+                    <p class="historial-descripcion">
+
+                        Consulta todas las ventas registradas en Supabase.
+                        Utiliza los filtros para visualizar los movimientos
+                        de un día específico o método de pago.
+
+                    </p>
+
+                    <div class="historial-filtros">
+
+                        <div class="historial-campo">
+
+                            <label for="filtro-fecha-historial">
+                                Filtrar por fecha:
+                            </label>
+
+                            <input type="date"
+                                   id="filtro-fecha-historial">
+
+                        </div>
+
+                        <div class="historial-campo">
+
+                            <label for="filtro-metodo-pago-historial">
+                                Método de pago:
+                            </label>
+
+                            <select id="filtro-metodo-pago-historial">
+
+                                <option value="">
+                                    Todos los métodos
+                                </option>
+
+                                <option value="efectivo">
+                                    💵 Efectivo
+                                </option>
+
+                                <option value="tarjeta">
+                                    💳 Tarjeta
+                                </option>
+
+                                <option value="yape">
+                                    📱 Yape
+                                </option>
+
+                                <option value="plin">
+                                    📱 Plin
+                                </option>
+
+                                <option value="no_especificado">
+                                    ⚠️ No especificado
+                                </option>
+
+                            </select>
+
+                        </div>
+
+                        <button id="btn-limpiar-filtro"
+                                class="btn-filtro"
+                                type="button">
+
+                            Mostrar todo el historial
+
+                        </button>
+
+                        <div class="historial-total">
+
+                            <strong>
+
+                                Total generado:
+
+                                <span id="total-historial-filtro">
+                                    S/ 0.00
+                                </span>
+
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+                    <div class="tabla-scroll historial-tabla">
+
+                        <table class="tabla-ventas">
+
+                            <thead>
+
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Hora</th>
+                                    <th>Origen / Mesa</th>
+                                    <th>Método de Pago</th>
+                                    <th>Plato Vendido</th>
+                                    <th>Cantidad</th>
+                                    <th>Total (S/)</th>
+                                </tr>
+
+                            </thead>
+
+                            <tbody id="cuerpo-historial">
+
+                                <tr>
+
+                                    <td colspan="7"
+                                        style="text-align:center;">
+
+                                        Cargando historial...
+
+                                    </td>
+
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </section>
+
+            </main>
+
+        </div>
+
+    </div>
+
+    <p id="historial-estado"
+       class="dm-estado-inicial"
+       role="status">
+
+        Verificando acceso del personal...
+
+    </p>
+
+    <!-- Configuracion y autenticacion -->
+
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+
+    <!-- Componente administrativo -->
+
+    <script src="/js/components/admin-layout.js"></script>
+
+    <!-- Servicios -->
+
+    <script src="/js/services/productos-service.js"></script>
+    <script src="/js/services/pedidos-service.js"></script>
+    <script src="/js/services/ventas-service.js"></script>
+
+    <!-- Controlador -->
+
+    <script src="/js/pages/ventas.js"></script>
+
+    <script>
+
+        document.addEventListener(
+            'DOMContentLoaded',
+            async function () {
+
+                const shell = document.getElementById(
+                    'historial-shell'
+                );
+
+                const estado = document.getElementById(
+                    'historial-estado'
+                );
+
+                try {
+
+                    if (
+                        !window.dm?.auth ||
+                        !window.dm?.adminLayout
+                    ) {
+
+                        throw new Error(
+                            'Dependencias administrativas no disponibles.'
+                        );
+                    }
+
+                    const autorizado =
+                        await window.dm.auth.protegerPagina(
+                            'supervisor'
+                        );
+
+                    if (!autorizado) {
+
+                        estado.textContent =
+                            'No se pudo verificar el acceso al historial.';
+
+                        return;
+                    }
+
+                    const perfil =
+                        await window.dm.adminLayout.inicializar({
+
+                            modulo: 'historial',
+
+                            titulo: 'Historial de Ventas',
+
+                            rolesPermitidos: [
+                                'admin',
+                                'supervisor'
+                            ]
+
+                        });
+
+                    if (
+                        !perfil ||
+                        perfil.activo !== true ||
+                        !['admin', 'supervisor'].includes(perfil.rol)
+                    ) {
+
+                        estado.textContent =
+                            'Acceso no autorizado.';
+
+                        return;
+                    }
+
+                    shell.hidden = false;
+
+                    estado.hidden = true;
+
+                    document.body.classList.remove(
+                        'auth-pendiente'
+                    );
+
+                } catch (error) {
+
+                    shell.hidden = true;
+
+                    estado.textContent =
+                        'No se pudo inicializar el historial de ventas.';
+
+                    document.body.classList.remove(
+                        'auth-pendiente'
+                    );
+
+                    console.error(
+                        'Error al inicializar historial:',
+                        error
+                    );
+                }
+            }
+        );
+
+    </script>
+
+</body>
+
+</html>

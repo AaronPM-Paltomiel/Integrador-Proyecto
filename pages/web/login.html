@@ -1,0 +1,500 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Administración – D'Monster</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Roboto', sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            background: white;
+            border-radius: 16px;
+            padding: 48px 40px;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.4);
+            animation: slideUp 0.4s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .login-logo {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .login-logo img {
+            width: 70px;
+            height: 70px;
+            object-fit: contain;
+            border-radius: 50%;
+            box-shadow: 0 4px 15px rgba(233, 69, 96, 0.3);
+        }
+
+        .login-logo h1 {
+            font-size: 1.6rem;
+            font-weight: 900;
+            color: #1a1a2e;
+            margin-top: 12px;
+            letter-spacing: 1px;
+        }
+
+        .login-logo p {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 4px;
+        }
+
+        .campo {
+            margin-bottom: 20px;
+        }
+
+        .campo label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #555;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px;
+        }
+
+        .campo input {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.25s;
+            color: #1a1a2e;
+            outline: none;
+        }
+
+        .campo input:focus {
+            border-color: #e94560;
+        }
+
+        .btn-login {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #e94560, #c73652);
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: transform 0.15s, box-shadow 0.15s;
+            margin-top: 8px;
+        }
+
+        .btn-login:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(233, 69, 96, 0.4);
+        }
+
+        .btn-login:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .error-msg {
+            background: #ffeef0;
+            border: 1px solid #f5c6cb;
+            color: #c0392b;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .error-msg.visible {
+            display: block;
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .volver-link {
+            text-align: center;
+            margin-top: 24px;
+            font-size: 0.9rem;
+            color: #888;
+        }
+
+        .volver-link a {
+            color: #e94560;
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        .volver-link a:hover {
+            text-decoration: underline;
+        }
+
+        .divider {
+            border: none;
+            border-top: 1px solid #f0f0f0;
+            margin: 24px 0;
+        }
+
+        .badge-admin {
+            display: inline-block;
+            background: #1a1a2e;
+            color: white;
+            font-size: 0.7rem;
+            padding: 3px 10px;
+            border-radius: 20px;
+            letter-spacing: 1px;
+            margin-top: 6px;
+        }
+
+        @media (max-width: 480px) {
+            .login-card {
+                padding: 32px 24px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="login-card">
+
+        <div class="login-logo">
+            <img src="/assets/img/marca/logo.png" alt="D'Monster Logo">
+            <h1>D'MONSTER</h1>
+            <p>Identidad es Sabor</p>
+            <span class="badge-admin">
+                &#9679; ACCESO DE PERSONAL
+            </span>
+        </div>
+
+        <div id="error-msg" class="error-msg" role="alert"></div>
+
+        <form id="form-login" novalidate>
+
+            <div class="campo">
+                <label for="email">Correo electrónico</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    placeholder="admin@dmonster.com"
+                    autocomplete="username"
+                    required
+                >
+            </div>
+
+            <div class="campo">
+                <label for="password">Contraseña</label>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    placeholder="••••••••"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" id="btn-login" class="btn-login">
+                Ingresar al Panel
+            </button>
+
+        </form>
+
+        <!-- Formulario para activación de cuenta invitada -->
+        <form id="form-activar-cuenta" style="display: none;" novalidate>
+            <div style="background: #e8f4fd; border: 1px solid #b6d4fe; color: #084298; padding: 12px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 20px; line-height: 1.4;">
+                👋 <strong>¡Bienvenido al equipo de D'Monster!</strong><br>
+                Establece tu contraseña para activar tu cuenta de trabajador.
+            </div>
+
+            <div class="campo">
+                <label for="nueva-password">Nueva contraseña</label>
+                <input
+                    type="password"
+                    id="nueva-password"
+                    placeholder="Mínimo 6 caracteres"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <div class="campo">
+                <label for="confirmar-password">Confirmar contraseña</label>
+                <input
+                    type="password"
+                    id="confirmar-password"
+                    placeholder="Repite la contraseña"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" id="btn-activar" class="btn-login">
+                Guardar Contraseña y Activar Cuenta
+            </button>
+        </form>
+
+        <hr class="divider">
+
+        <p class="volver-link">
+            <a href="/index.html">← Volver a la página principal</a>
+        </p>
+
+    </div>
+
+    <!-- Libreria Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Archivos del proyecto -->
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async function () {
+
+            const form = document.getElementById('form-login');
+            const btnLogin = document.getElementById('btn-login');
+            const errorMsg = document.getElementById('error-msg');
+            const emailInput = document.getElementById('email');
+            const passwordInput = document.getElementById('password');
+
+            // Mostrar errores
+            function mostrarError(mensaje) {
+                errorMsg.textContent = mensaje;
+                errorMsg.classList.add('visible');
+            }
+
+            // Ocultar errores
+            function ocultarError() {
+                errorMsg.textContent = '';
+                errorMsg.classList.remove('visible');
+            }
+
+            // Controlar estado del boton
+            function setLoading(loading) {
+                btnLogin.disabled = loading;
+
+                btnLogin.innerHTML = loading
+                    ? '<span class="loading-spinner"></span>Verificando...'
+                    : 'Ingresar al Panel';
+            }
+
+            // Verificar conexion y configuracion fail-closed de entorno
+            if (!window.dm || !window.dm.supabase || !window.dm.auth) {
+                mostrarError(
+                    window.dm?.envError ||
+                    'No se pudo cargar la conexion con Supabase.'
+                );
+                btnLogin.disabled = true;
+                return;
+            }
+
+            // 0. Detectar si el usuario llega mediante un enlace de invitación
+            const hashActual = window.location.hash || '';
+            const queryActual = window.location.search || '';
+            const esInvitacion = hashActual.includes('type=invite') || queryActual.includes('type=invite');
+
+            if (esInvitacion) {
+                const formLogin = document.getElementById('form-login');
+                const formActivar = document.getElementById('form-activar-cuenta');
+                const btnActivar = document.getElementById('btn-activar');
+                const inputPass1 = document.getElementById('nueva-password');
+                const inputPass2 = document.getElementById('confirmar-password');
+
+                if (formLogin && formActivar) {
+                    formLogin.style.display = 'none';
+                    formActivar.style.display = 'block';
+                }
+
+                formActivar.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+                    ocultarError();
+
+                    const p1 = inputPass1.value;
+                    const p2 = inputPass2.value;
+
+                    if (!p1 || p1.length < 6) {
+                        mostrarError('La contraseña debe tener al menos 6 caracteres.');
+                        inputPass1.focus();
+                        return;
+                    }
+
+                    if (p1 !== p2) {
+                        mostrarError('Las contraseñas no coinciden. Verifícalas e inténtalo de nuevo.');
+                        inputPass2.focus();
+                        return;
+                    }
+
+                    btnActivar.disabled = true;
+                    btnActivar.innerHTML = '<span class="loading-spinner"></span>Guardando contraseña...';
+
+                    try {
+                        const { data, error } = await window.dm.supabase.auth.updateUser({
+                            password: p1
+                        });
+
+                        if (error) {
+                            mostrarError('No se pudo establecer la contraseña: ' + error.message);
+                            btnActivar.disabled = false;
+                            btnActivar.textContent = 'Guardar Contraseña y Activar Cuenta';
+                            return;
+                        }
+
+                        // Limpiar hash de la URL para no volver a entrar en modo invitación
+                        if (window.history.replaceState) {
+                            window.history.replaceState(null, '', window.location.pathname);
+                        }
+
+                        // Comprobar rol laboral y redirigir
+                        const esPersonal = await window.dm.auth.verificarPersonal();
+                        if (esPersonal) {
+                            const destino = window.dm.auth.obtenerDestinoSeguro();
+                            window.location.href = destino;
+                        } else {
+                            mostrarError('Contraseña establecida, pero tu perfil laboral no está activo. Contacta al administrador.');
+                            formActivar.style.display = 'none';
+                            formLogin.style.display = 'block';
+                        }
+
+                    } catch (err) {
+                        console.error('Error al activar cuenta de trabajador:', err);
+                        mostrarError('Ocurrió un problema de conexión al activar la cuenta.');
+                        btnActivar.disabled = false;
+                        btnActivar.textContent = 'Guardar Contraseña y Activar Cuenta';
+                    }
+                });
+
+                return; // Evita la redirección inmediata para que el usuario pueda establecer su contraseña
+            }
+
+            try {
+                // Verificar si ya hay una sesion de personal activa
+                const yaEsPersonal = await window.dm.auth.verificarPersonal();
+
+                if (yaEsPersonal) {
+                    const destino = window.dm.auth.obtenerDestinoSeguro();
+                    window.location.href = destino;
+                    return;
+                }
+            } catch (error) {
+                console.error('Error al verificar sesion:', error);
+            }
+
+            // Procesar formulario de login
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                ocultarError();
+
+                const rawEmail = emailInput.value;
+                const password = passwordInput.value;
+                const v = window.dm && window.dm.validaciones;
+                const resEmail = v ? v.validarCorreo(rawEmail) : { valido: Boolean(rawEmail.trim()), valorNormalizado: rawEmail.trim(), motivo: 'Ingresa un correo válido.' };
+
+                if (!resEmail.valido) {
+                    mostrarError(resEmail.motivo || 'Ingresa un correo electrónico válido.');
+                    emailInput.focus();
+                    return;
+                }
+                const email = resEmail.valorNormalizado;
+
+                if (!password) {
+                    mostrarError('Por favor ingresa tu contraseña.');
+                    return;
+                }
+
+                setLoading(true);
+
+                try {
+                    // 1. Autenticar credenciales en Supabase Auth
+                    const resultado = await window.dm.auth.login(email, password);
+
+                    if (resultado.error) {
+                        mostrarError('No se pudo iniciar sesión. Verifica tus credenciales.');
+                        passwordInput.value = '';
+                        passwordInput.focus();
+                        return;
+                    }
+
+                    // 2. Comprobar que el usuario tiene un rol laboral activo
+                    const esPersonal = await window.dm.auth.verificarPersonal();
+
+                    if (!esPersonal) {
+                        // Cerrar sesion: el usuario existe en Auth
+                        // pero no tiene perfil laboral asignado
+                        await window.dm.supabase.auth.signOut({ scope: 'local' });
+                        window.dm.auth.limpiarCachePerfil();
+                        passwordInput.value = '';
+                        mostrarError('Tu cuenta no tiene acceso al panel. Contacta al administrador.');
+                        return;
+                    }
+
+                    // 3. Acceso autorizado — redirigir según destino guardado
+                    const destino = window.dm.auth.obtenerDestinoSeguro();
+                    window.location.href = destino;
+
+                } catch (error) {
+                    console.error('Error durante el login:', error);
+                    mostrarError('Ocurrio un problema de conexion. Intenta nuevamente.');
+
+                } finally {
+                    setLoading(false);
+                }
+            });
+        });
+    </script>
+
+</body>
+</html>

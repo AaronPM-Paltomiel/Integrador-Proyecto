@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Punto de Venta — D'Monster</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="stylesheet" href="/css/admin-layout.css">
+    <link rel="stylesheet" href="/css/dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="auth-pendiente">
+    <div class="dm-admin-shell">
+        <aside id="dm-sidebar-host" class="dm-sidebar"></aside>
+        <div class="dm-admin-main">
+            <header id="dm-topbar-host" class="dm-topbar"></header>
+            <main class="dm-admin-content main-content">
+            <section
+                class="punto-de-venta"
+                id="seccion-pos"
+            >
+
+                <h2>Registrar Nueva Venta Rápida</h2>
+
+                <!-- Banner de Reconciliación de Idempotencia POS -->
+                <div
+                    id="banner-pos-reconciliacion"
+                    style="
+                        display: none;
+                        margin-bottom: 20px;
+                        padding: 14px 18px;
+                        background: #fff3cd;
+                        border: 1px solid #ffeeba;
+                        border-left: 5px solid #ffc107;
+                        border-radius: 6px;
+                        color: #856404;
+                    "
+                ></div>
+
+                <div class="formulario-venta">
+
+                    <div class="campo" style="flex: 2;">
+
+                        <label for="select-plato">
+                            Seleccionar Plato:
+                        </label>
+
+                        <select id="select-plato">
+                            <option value="">
+                                Cargando productos...
+                            </option>
+                        </select>
+
+                    </div>
+
+                    <div class="campo" style="flex: 1;">
+
+                        <label for="input-cantidad">
+                            Cantidad:
+                        </label>
+
+                        <input
+                            type="number"
+                            id="input-cantidad"
+                            min="1"
+                            max="50"
+                            step="1"
+                            value="1"
+                        >
+
+                    </div>
+
+                    <button
+                        id="btn-agregar-carrito"
+                        class="btn-vender"
+                        type="button"
+                        style="background-color: #007bff;"
+                    >
+                        Agregar Plato
+                    </button>
+
+                </div>
+
+                <!-- Carrito de venta POS -->
+
+                <div
+                    id="carrito-pos"
+                    style="margin-top: 15px; display: none;"
+                >
+
+                    <div
+                        style="
+                            display: flex;
+                            justify-content: space-between;
+                            align-items: center;
+                            margin-bottom: 10px;
+                            flex-wrap: wrap;
+                            gap: 10px;
+                        "
+                    >
+
+                        <h4 style="color: #555; margin: 0;">
+                            Platos en la venta actual:
+                        </h4>
+
+                        <div>
+
+                            <label
+                                for="select-mesa"
+                                style="font-weight: bold; font-size: 0.9rem;"
+                            >
+                                Mesa/Origen:
+                            </label>
+
+                            <select
+                                id="select-mesa"
+                                style="
+                                    padding: 5px;
+                                    border-radius: 5px;
+                                    border: 1px solid #ccc;
+                                    margin-left: 5px;
+                                "
+                            >
+
+                                <option value="Para Llevar">
+                                    Para Llevar (Sin Mesa)
+                                </option>
+
+                                <option value="Mesa 1">Mesa 1</option>
+                                <option value="Mesa 2">Mesa 2</option>
+                                <option value="Mesa 3">Mesa 3</option>
+                                <option value="Mesa 4">Mesa 4</option>
+                                <option value="Mesa 5">Mesa 5</option>
+                                <option value="Mesa 6">Mesa 6</option>
+                                <option value="Mesa 7">Mesa 7</option>
+                                <option value="Mesa 8">Mesa 8</option>
+                                <option value="Mesa 9">Mesa 9</option>
+                                <option value="Mesa 10">Mesa 10</option>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                    <ul
+                        id="lista-carrito-pos"
+                        style="
+                            list-style: none;
+                            padding: 15px;
+                            background: #f8f9fa;
+                            border: 1px solid #dee2e6;
+                            border-radius: 5px;
+                            margin-bottom: 15px;
+                        "
+                    ></ul>
+
+                    <!-- Selector de Método de Pago POS -->
+                    <div
+                        class="pos-seccion-pago"
+                        style="
+                            margin-bottom: 15px;
+                            padding: 12px 14px;
+                            background: #ffffff;
+                            border: 1px solid #dee2e6;
+                            border-radius: 6px;
+                        "
+                    >
+                        <label
+                            style="
+                                display: block;
+                                font-weight: bold;
+                                font-size: 0.9rem;
+                                color: #1a1a2e;
+                                margin-bottom: 8px;
+                            "
+                        >
+                            Método de Pago:
+                        </label>
+
+                        <div class="grupo-metodos-pago">
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="efectivo"
+                                    checked
+                                >
+                                <span class="pago-etiqueta">
+                                    💵 Efectivo
+                                </span>
+                            </label>
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="tarjeta"
+                                >
+                                <span class="pago-etiqueta">
+                                    💳 Tarjeta
+                                </span>
+                            </label>
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="yape"
+                                >
+                                <span class="pago-etiqueta">
+                                    📱 Yape
+                                </span>
+                            </label>
+
+                            <label class="btn-opcion-pago">
+                                <input
+                                    type="radio"
+                                    name="pos-metodo-pago"
+                                    value="plin"
+                                >
+                                <span class="pago-etiqueta">
+                                    📱 Plin
+                                </span>
+                            </label>
+
+                        </div>
+                    </div>
+
+                    <div
+                        style="
+                            display: flex;
+                            justify-content: space-between;
+                            align-items: center;
+                            border-top: 2px solid #eee;
+                            padding-top: 15px;
+                        "
+                    >
+
+                        <strong
+                            style="font-size: 1.2rem; color: #1a1a2e;"
+                        >
+                            Total Venta:
+
+                            <span id="total-carrito-pos">
+                                S/ 0.00
+                            </span>
+                        </strong>
+
+                        <button
+                            id="btn-vender-todo"
+                            class="btn-vender"
+                            type="button"
+                        >
+                            Completar Venta
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </section>
+            </main>
+        </div>
+    </div>
+        <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/core/auth.js"></script>
+
+    <script src="/js/components/admin-layout.js"></script>
+
+    <script src="/js/services/productos-service.js"></script>
+    <script src="/js/services/ventas-service.js"></script>
+    <script src="/js/services/pedidos-service.js"></script>
+    <script src="/js/services/mesas-comandas-service.js"></script>
+    <script src="/js/services/pagos-digitales-service.js"></script>
+
+    <script src="/js/pages/pagos-digitales.js"></script>
+    <script src="/js/pages/mesas-comandas.js"></script>
+    <script src="/js/pages/ventas.js"></script>
+
+    <script>
+        document.addEventListener(
+            'DOMContentLoaded',
+            async function () {
+
+                try {
+
+                    if (!window.dm?.auth ||
+                        !window.dm?.adminLayout) {
+                        throw new Error(
+                            'Dependencias no disponibles.'
+                        );
+                    }
+
+                    const autorizado =
+                        await window.dm.auth.protegerPagina(
+                            'cajero'
+                        );
+
+                    if (!autorizado) {
+                        return;
+                    }
+
+                    await window.dm.adminLayout.inicializar({
+                        modulo: 'pos',
+                        titulo: 'Punto de Venta',
+                        rolesPermitidos: [
+                            'admin',
+                            'supervisor',
+                            'cajero'
+                        ]
+                    });
+
+                } catch (error) {
+
+                    console.error(
+                        'Error al iniciar POS:',
+                        error
+                    );
+                }
+            }
+        );
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Contacto - D'Monster</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/css/contacto.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        .campo-obligatorio { color: #e94560; font-weight: 700; margin-left: 2px; }
+        .campo-celular-pe {
+            display: flex;
+            align-items: stretch;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff;
+        }
+        .campo-celular-pe:focus-within { border-color: #e94560; }
+        .campo-celular-pe.campo-invalido,
+        input.campo-invalido,
+        textarea.campo-invalido { border-color: #dc3545 !important; }
+        .prefijo-celular-pe {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0 12px;
+            background: #f4f5f7;
+            color: #1a1a2e;
+            font-weight: 700;
+            font-size: 0.95rem;
+            border-right: 1px solid #ddd;
+            user-select: none;
+            white-space: nowrap;
+        }
+        .campo-celular-pe input {
+            border: none !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+            flex: 1;
+            min-width: 0;
+            outline: none;
+        }
+        .mensaje-error-campo {
+            display: none;
+            color: #dc3545;
+            font-size: 0.82rem;
+            margin-top: 4px;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+        .mensaje-error-campo.visible { display: block; }
+        .estado-contacto {
+            display: none;
+            margin-top: 12px;
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.92rem;
+        }
+        .estado-contacto.visible { display: block; }
+        .estado-contacto.exito { background: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; }
+        .estado-contacto.error { background: #ffebee; color: #b71c1c; border: 1px solid #ef9a9a; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="cabecera-contenido">
+            <img src="/assets/img/marca/logo.png" alt="Logo de D'Monster">
+            <div>
+                <h1>D'MONSTER</h1>
+                <h2>IDENTIDAD ES SABOR</h2>
+            </div>
+        </div>
+    </header>
+    <nav class="menu" id="nav-principal">
+        <span class="icono-menu" id="boton-menu">&#9776;</span>
+        <div class="enlaces-nav" id="enlaces-nav">
+            <a href="/index.html">Inicio</a>
+            <a href="/pages/web/nosotros.html">Acerca</a>
+            <a href="/pages/web/pedidos.html">Servicios</a>
+            <a href="/pages/web/menu.html">Menu</a>
+            <a href="/pages/web/contacto.html">Contacto</a>
+        </div>
+    </nav>
+    <main>
+        <hr>
+        <section id="contacto">
+            <div class="info-contacto">
+                <p class="subtitulo"></p>
+                <h2>PONTE EN CONTACTO</h2>
+                <h3>CON NOSOTROS</h3>
+                <p>¿Tienes preguntas o comentarios? Comunícate con nosotros a través del formulario, llámanos o visítanos en nuestro restaurante. ¡Estamos aquí para ayudarte!</p>
+                <p><strong>Dirección:</strong><br>Av. Ayabaca 356, Ica - Perú</p>
+                <p><strong>Teléfono:</strong><br>+51 999 123 456</p>
+                <p><strong>Correo:</strong><br>contacto@dmonster.com.pe</p>
+                <p><strong>Horario de atención:</strong><br>Lunes a Sábado: 9:00 am - 9:00 pm<br>Domingo: 9:00 am - 2:00 pm</p>
+                <div class="redes" id="redes-oficiales" style="display:none;" aria-label="Redes sociales oficiales"></div>
+            </div>
+            <div class="form-contacto">
+                <form id="form-contacto" novalidate>
+                    <fieldset>
+                        <legend>Envíanos un mensaje</legend>
+                        <label for="contacto-nombre">Nombre completo:<span class="campo-obligatorio" aria-hidden="true">*</span></label>
+                        <input type="text" id="contacto-nombre" name="nombre" placeholder="Ej: José Luis Muñoz García" minlength="3" maxlength="120" autocomplete="name" aria-describedby="error-contacto-nombre" required>
+                        <small id="error-contacto-nombre" class="mensaje-error-campo" role="alert" aria-live="polite"></small>
+
+                        <div class="fila-dos">
+                            <div>
+                                <label for="contacto-correo">Correo electrónico:<span class="campo-obligatorio" aria-hidden="true">*</span></label>
+                                <input type="email" id="contacto-correo" name="correo" placeholder="Ej: nombre@dominio.com" maxlength="254" autocomplete="email" aria-describedby="error-contacto-correo" required>
+                                <small id="error-contacto-correo" class="mensaje-error-campo" role="alert" aria-live="polite"></small>
+                            </div>
+                            <div>
+                                <label for="contacto-telefono">Celular (Perú):<span class="campo-obligatorio" aria-hidden="true">*</span></label>
+                                <div class="campo-celular-pe">
+                                    <span class="prefijo-celular-pe" aria-label="Código de país Perú +51">🇵🇪 +51</span>
+                                    <input type="tel" id="contacto-telefono" name="telefono" placeholder="987654321" inputmode="numeric" autocomplete="tel-national" maxlength="16" aria-describedby="error-contacto-telefono" required>
+                                </div>
+                                <small id="error-contacto-telefono" class="mensaje-error-campo" role="alert" aria-live="polite"></small>
+                            </div>
+                        </div>
+
+                        <label for="contacto-asunto">Asunto:</label>
+                        <select id="contacto-asunto" name="asunto">
+                            <option value="Consulta general">Consulta general</option>
+                            <option value="Delivery">Delivery</option>
+                            <option value="Sugerencia">Sugerencia</option>
+                            <option value="Reclamo">Reclamo</option>
+                        </select>
+
+                        <label for="contacto-mensaje">Mensaje:<span class="campo-obligatorio" aria-hidden="true">*</span></label>
+                        <textarea id="contacto-mensaje" name="mensaje" rows="5" minlength="10" maxlength="1000" placeholder="Escribe tu mensaje aquí (10 a 1000 caracteres)..." aria-describedby="error-contacto-mensaje" required></textarea>
+                        <small id="error-contacto-mensaje" class="mensaje-error-campo" role="alert" aria-live="polite"></small>
+
+                        <div class="opciones">
+                            <label>¿Cómo nos conociste?</label>
+                            <input type="radio" name="medio" value="redes"> Redes sociales<br>
+                            <input type="radio" name="medio" value="recomendacion"> Recomendación<br>
+                            <input type="radio" name="medio" value="calle"> Pasé por el local<br>
+                            <input type="radio" name="medio" value="otro"> Otro<br>
+                        </div>
+                    </fieldset>
+                    <input type="reset" value="Limpiar" id="btn-limpiar-contacto">
+                    <button type="submit" id="btn-enviar-contacto">Enviar Consulta</button>
+                    <div id="estado-contacto" class="estado-contacto" role="status" aria-live="polite"></div>
+                </form>
+            </div>
+        </section>
+        <hr>
+    </main>
+    <footer>&copy; 2026 <strong>D'MONSTER</strong> - IDENTIDAD ES SABOR</footer>
+
+    <script src="/js/core/env.js"></script>
+    <script src="/js/core/logger.js"></script>
+    <script src="/js/core/validaciones.js"></script>
+    <script src="/js/core/supabase-client.js"></script>
+    <script src="/js/services/contacto-service.js"></script>
+    <script>
+        document.getElementById('boton-menu').addEventListener('click', function () {
+            document.getElementById('enlaces-nav').classList.toggle('nav-abierto');
+        });
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const form = document.getElementById('form-contacto');
+            const inNom = document.getElementById('contacto-nombre');
+            const inCor = document.getElementById('contacto-correo');
+            const inTel = document.getElementById('contacto-telefono');
+            const inMsg = document.getElementById('contacto-mensaje');
+            const btnEnv = document.getElementById('btn-enviar-contacto');
+            const estadoEl = document.getElementById('estado-contacto');
+            const v = window.dm && window.dm.validaciones;
+            const c = window.dm && window.dm.contacto;
+
+            let enviando = false;
+            let clavePendiente = null;
+
+            if (c) c.renderizarRedesPublicas(document.getElementById('redes-oficiales'));
+
+            const valTel = v ? v.vincularCampoCelularPeruano(inTel, document.getElementById('error-contacto-telefono')) : null;
+
+            function validarMensaje(mostrarVacio) {
+                const err = document.getElementById('error-contacto-mensaje');
+                const txt = (inMsg.value || '').trim();
+                let res;
+                if (!txt) {
+                    res = { valido: false, motivo: 'El mensaje es obligatorio (10 a 1000 caracteres).' };
+                } else if (txt.length < 10) {
+                    res = { valido: false, motivo: 'El mensaje debe tener al menos 10 caracteres.' };
+                } else if (txt.length > 1000) {
+                    res = { valido: false, motivo: 'El mensaje no puede superar los 1000 caracteres.' };
+                } else {
+                    res = { valido: true, valorNormalizado: txt, motivo: '' };
+                }
+                if (!mostrarVacio && !txt) {
+                    inMsg.classList.remove('campo-invalido');
+                    err.textContent = ''; err.classList.remove('visible');
+                    return res;
+                }
+                if (v) v.aplicarEstadoCampo(inMsg, err, res);
+                return res;
+            }
+
+            if (v) {
+                inNom.addEventListener('blur', function () {
+                    const r = v.validarNombreCompleto(inNom.value);
+                    v.aplicarEstadoCampo(inNom, document.getElementById('error-contacto-nombre'), r);
+                    if (r.valido) inNom.value = r.valorNormalizado;
+                });
+                inCor.addEventListener('blur', function () {
+                    const r = v.validarCorreo(inCor.value);
+                    v.aplicarEstadoCampo(inCor, document.getElementById('error-contacto-correo'), r);
+                    if (r.valido) inCor.value = r.valorNormalizado;
+                });
+                inMsg.addEventListener('blur', function () { validarMensaje(true); });
+            }
+
+            function mostrarEstado(txt, esError) {
+                estadoEl.textContent = txt;
+                estadoEl.className = 'estado-contacto visible ' + (esError ? 'error' : 'exito');
+            }
+
+            form.addEventListener('submit', async function (ev) {
+                ev.preventDefault();
+                if (enviando || !v || !c) return;
+
+                const rNom = v.validarNombreCompleto(inNom.value);
+                v.aplicarEstadoCampo(inNom, document.getElementById('error-contacto-nombre'), rNom);
+                const rCor = v.validarCorreo(inCor.value);
+                v.aplicarEstadoCampo(inCor, document.getElementById('error-contacto-correo'), rCor);
+                const rTel = valTel ? valTel.validar() : v.validarCelularPeruano(inTel.value);
+                const rMsg = validarMensaje(true);
+
+                if (!rNom.valido) { inNom.focus(); mostrarEstado(rNom.motivo, true); return; }
+                if (!rCor.valido) { inCor.focus(); mostrarEstado(rCor.motivo, true); return; }
+                if (!rTel.valido) { inTel.focus(); mostrarEstado(rTel.motivo, true); return; }
+                if (!rMsg.valido) { inMsg.focus(); mostrarEstado(rMsg.motivo, true); return; }
+
+                if (!clavePendiente) {
+                    clavePendiente = 'ct-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+                }
+
+                enviando = true;
+                btnEnv.disabled = true;
+                btnEnv.textContent = 'Enviando...';
+
+                try {
+                    const medio = form.querySelector('input[name="medio"]:checked')?.value || null;
+                    const res = await c.registrarMensaje({
+                        nombreCompleto: rNom.valorNormalizado,
+                        celular: rTel.valorNormalizado,
+                        correo: rCor.valorNormalizado,
+                        asunto: document.getElementById('contacto-asunto').value,
+                        medioOrigen: medio,
+                        mensaje: rMsg.valorNormalizado,
+                        claveIdempotencia: clavePendiente
+                    });
+
+                    if (!res.ok) {
+                        mostrarEstado(res.error || 'No se pudo enviar tu consulta.', true);
+                        return;
+                    }
+
+                    clavePendiente = null;
+                    mostrarEstado('¡Mensaje enviado correctamente! Nuestro equipo te responderá pronto.', false);
+                    form.reset();
+                } finally {
+                    enviando = false;
+                    btnEnv.disabled = false;
+                    btnEnv.textContent = 'Enviar Consulta';
+                }
+            });
+        });
+    </script>
+</body>
+</html>

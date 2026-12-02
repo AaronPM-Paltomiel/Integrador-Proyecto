@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>Resumen de Ventas — D'Monster</title>
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <meta
+        name="robots"
+        content="noindex, nofollow"
+    >
+
+    <link
+        rel="stylesheet"
+        href="/css/admin-layout.css"
+    >
+
+    <link
+        rel="stylesheet"
+        href="/css/dashboard.css"
+    >
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+
+</head>
+
+<body class="auth-pendiente">
+
+    <div
+        class="dm-admin-shell"
+        id="dashboard-shell"
+        hidden
+    >
+
+        <aside
+            id="dm-sidebar-host"
+            class="dm-sidebar"
+        ></aside>
+
+        <div class="dm-admin-main">
+
+            <header
+                id="dm-topbar-host"
+                class="dm-topbar"
+            ></header>
+
+            <main class="dm-admin-content main-content">
+
+                <section
+                    class="kpis"
+                    id="seccion-estadisticas"
+                >
+
+                    <div class="tarjeta-kpi">
+
+                        <h3>Ventas de Hoy</h3>
+
+                        <p
+                            class="valor"
+                            id="kpi-ventas-hoy"
+                        >
+                            S/ 0.00
+                        </p>
+
+                    </div>
+
+                    <div class="tarjeta-kpi meta-kpi">
+
+                        <h3>Meta del Día (S/ 500)</h3>
+
+                        <div class="barra-progreso-fondo">
+
+                            <div
+                                class="barra-progreso-llena"
+                                id="barra-meta"
+                            ></div>
+
+                        </div>
+
+                        <p
+                            class="progreso-texto"
+                            id="texto-meta"
+                        >
+                            0% completado
+                        </p>
+
+                    </div>
+
+                    <div class="tarjeta-kpi">
+
+                        <h3>Plato más vendido</h3>
+
+                        <p
+                            class="valor destaque"
+                            id="kpi-plato-estrella"
+                        >
+                            -
+                        </p>
+
+                    </div>
+
+                </section>
+
+                <section
+                    class="graficos-tablas"
+                    id="seccion-graficos"
+                >
+
+                    <div class="panel-grafico">
+
+                        <h2>
+                            Ventas de los últimos 7 días
+                        </h2>
+
+                        <canvas id="graficoVentas"></canvas>
+
+                    </div>
+
+                    <div class="panel-tabla">
+
+                        <h2>
+                            Últimas transacciones (Hoy)
+                        </h2>
+
+                        <div class="tabla-scroll">
+
+                            <table class="tabla-ventas">
+
+                                <thead>
+
+                                    <tr>
+                                        <th>Hora</th>
+                                        <th>Plato</th>
+                                        <th>Cant.</th>
+                                        <th>Total</th>
+                                    </tr>
+
+                                </thead>
+
+                                <tbody id="tabla-ventas-cuerpo">
+
+                                    <tr>
+
+                                        <td colspan="4">
+                                            Cargando transacciones...
+                                        </td>
+
+                                    </tr>
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+            </main>
+
+        </div>
+
+    </div>
+
+    <p
+        id="dashboard-estado"
+        role="status"
+        style="padding:20px;"
+    >
+        Verificando acceso del personal...
+    </p>
+
+    <style>
+
+        #dashboard-shell[hidden],
+        #dashboard-estado[hidden] {
+            display: none !important;
+        }
+
+    </style>
+
+    <!-- Configuracion y autenticacion -->
+
+    <script src="/js/core/env.js"></script>
+
+    <script src="/js/core/logger.js"></script>
+
+    <script src="/js/core/validaciones.js"></script>
+
+    <script src="/js/core/supabase-client.js"></script>
+
+    <script src="/js/core/auth.js"></script>
+
+    <!-- Componente administrativo -->
+
+    <script src="/js/components/admin-layout.js"></script>
+
+    <!-- Servicios -->
+
+    <script src="/js/services/productos-service.js"></script>
+
+    <script src="/js/services/ventas-service.js"></script>
+
+    <script src="/js/services/pedidos-service.js"></script>
+
+    <!-- Inicializacion del dashboard -->
+
+    <script>
+
+        document.addEventListener(
+
+            'DOMContentLoaded',
+
+            async function () {
+
+                const estado = document.getElementById(
+                    'dashboard-estado'
+                );
+
+                const shell = document.getElementById(
+                    'dashboard-shell'
+                );
+
+                try {
+
+                    if (
+                        !window.dm?.auth ||
+                        !window.dm?.adminLayout
+                    ) {
+
+                        throw new Error(
+                            'Dependencias de autenticacion no disponibles.'
+                        );
+                    }
+
+                    // Validar acceso de administrador o supervisor
+
+                    const autorizado =
+                        await window.dm.auth.protegerPagina(
+                            'supervisor'
+                        );
+
+                    if (!autorizado) {
+                        return;
+                    }
+
+                    // Inicializar sidebar y encabezado
+
+                    const perfil =
+                        await window.dm.adminLayout.inicializar({
+
+                            modulo: 'dashboard',
+
+                            titulo: 'Resumen de Ventas',
+
+                            rolesPermitidos: [
+                                'admin',
+                                'supervisor'
+                            ]
+
+                        });
+
+                    // Verificar perfil activo
+
+                    if (
+                        !perfil ||
+                        perfil.activo !== true ||
+                        !['admin', 'supervisor'].includes(
+                            perfil.rol
+                        )
+                    ) {
+                        return;
+                    }
+
+                    // Mostrar contenido autorizado
+
+                    shell.hidden = false;
+
+                    estado.hidden = true;
+
+                    document.body.classList.remove(
+                        'auth-pendiente'
+                    );
+
+                } catch (error) {
+
+                    shell.hidden = true;
+
+                    estado.textContent =
+                        'No se pudo inicializar el panel. ' +
+                        'Recarga la pagina e intenta nuevamente.';
+
+                    document.body.classList.remove(
+                        'auth-pendiente'
+                    );
+
+                    console.error(
+                        'Error al inicializar dashboard:',
+                        error
+                    );
+                }
+            }
+        );
+
+    </script>
+
+    <!-- Controlador de ventas -->
+
+    <script src="/js/pages/ventas.js"></script>
+
+</body>
+
+</html>
